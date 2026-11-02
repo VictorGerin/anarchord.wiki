@@ -35,6 +35,9 @@ sequenceDiagram
 - **Blocos**: `chunk_file` fatia em blocos de `CHUNK_SIZE` = 64 KB. Em JSON cada bloco fica com ~250 KB, abaixo do limite de 1 MB do Gossipsub.
 - **Montagem**: `FileReceiver` guarda os blocos num `HashMap` (aceita fora de ordem), informa o progresso em % e, completo, monta na ordem e compara o SHA-256. Se não bater, o arquivo é descartado.
 - **Destino**: `$HOME/downloads/<nome>`. Sem `HOME` (comum no Windows), `./downloads/<nome>`.
+- **Nome seguro** (`sanitize_file_name`): fica só o último componente (separando por `/` e `\`), caracteres de controle e `<>:"/\|?*` saem, pontos e espaços no fim são removidos, nomes reservados do Windows (`CON`, `NUL`, `COM1`...) ganham `_` na frente e o nome é limitado a 120 caracteres mantendo a extensão. Se sobrar nada, vira `arquivo.bin`.
+- **Gravação** (`save_received_file`): cria o arquivo sem sobrescrever (`nome (1).ext`, `nome (2).ext`...) e confere que ele ficou dentro da pasta de downloads.
+- **Tamanho máximo**: ofertas acima de `MAX_FILE_SIZE` = **512 MiB** são recusadas com aviso na TUI.
 - **Aspas no caminho**: `/send Bob "C:\fotos\ferias 2026.png"` funciona; aspas são removidas.
 
 ## Limitações e riscos
@@ -43,14 +46,13 @@ sequenceDiagram
 
 | Problema | Consequência |
 |---|---|
-| **Nome do arquivo vem do remetente sem sanitização** (`download_dir.join(&file_name)`) | Um nome como `../../algo` ou um caminho absoluto pode gravar fora da pasta de downloads. **Combinado com o aceite automático do modo daemon, qualquer par pode gravar arquivos na máquina do daemon.** |
-| Tópico global | Todos os nós recebem todos os blocos de todas as transferências da rede (privacidade e banda). |
+| Tópico global de arquivos | Todos os nós recebem todos os blocos de todas as transferências da rede (privacidade e banda). |
 | Envio dentro do loop principal | Os `sleep(20 ms)` entre blocos rodam no loop de eventos: **o nó inteiro para** (chat, voz, tela) durante o envio. Um arquivo de 10 MB (160 blocos) trava o nó por ~3 s. |
-| Sem limite de tamanho | A oferta pode anunciar qualquer tamanho; o arquivo inteiro fica em memória nos dois lados. |
+| Arquivo inteiro em memória | Até 512 MiB ficam em memória nos dois lados durante a transferência. |
 | Sem retransmissão | O Gossipsub não garante entrega. Um bloco perdido deixa a transferência incompleta para sempre. |
 | JSON | `Vec<u8>` em JSON ocupa ~4x mais banda. |
 
-Correções sugeridas em [Limitações e roadmap](Limitacoes-e-Roadmap): sanitizar o nome (só o último componente, sem `..`), usar um protocolo de stream direto (request-response do libp2p) em vez de Gossipsub, enviar blocos numa tarefa separada e limitar o tamanho.
+Correções sugeridas em [Limitações e roadmap](Limitacoes-e-Roadmap): usar um protocolo de stream direto (request-response do libp2p) em vez de Gossipsub e enviar blocos numa tarefa separada.
 
 ## Testes
 

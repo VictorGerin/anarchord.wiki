@@ -28,7 +28,7 @@ flowchart LR
         ENC["FrameEncoder<br/>RGBA→YUV (AVX2) → H.264"]
     end
     DS -->|"canal de 1 frame<br/>(só o mais recente)"| ENC
-    ENC -->|ScreenPacket| MAIN["Loop principal"] -->|"Gossipsub<br/>p2p-anarchord/screens"| NET(("rede"))
+    ENC -->|ScreenPacket| MAIN["Loop principal"] -->|"Gossipsub<br/>p2p-anarchord/screens/&lt;stream&gt;"| NET(("rede"))
 ```
 
 `ScreenCaptureEngine::start_with_source(fonte, identidade, fps, max_width, callback)` é o ponto central. `start_capture` (monitor) e `start_synthetic_video_stream` (bots/testes) só escolhem a fonte.
@@ -86,7 +86,27 @@ pub struct ScreenPacket {
 }
 ```
 
-Publicado no tópico global `p2p-anarchord/screens`, em JSON.
+Publicado em JSON no **tópico da stream**: `<tópico de telas>/<stream_id>` (no Lobby, `p2p-anarchord/screens/screen:ab12cd34`; num servidor, `p2p-anarchord/server/<id>/screens/<stream_id>`, cifrado com MLS).
+
+## Anúncio e tópico por stream
+
+O tópico de telas do espaço não carrega vídeo, só um **`ScreenAnnounce`** leve (`stream_id`, pubkey, nome, largura, altura) publicado a cada **2 s** por quem transmite. Os quadros vão no tópico da stream, e só quem está assistindo se inscreve nele, então quem não assiste não gasta banda com vídeo.
+
+```mermaid
+sequenceDiagram
+    participant A as Alice (transmite)
+    participant B as Bob
+    A->>B: ScreenAnnounce (a cada 2 s, tópico de telas)
+    Note over B: lista a stream e avisa
+    B->>B: /screen watch Alice → inscreve em .../screen:ab12cd34
+    A->>A: viu o novo inscrito → pede keyframe
+    A->>B: keyframe + P-frames no tópico da stream
+```
+
+- **Keyframe imediato**: quando alguém se inscreve no tópico da minha stream, o encoder recebe `request_keyframe()` e o próximo quadro sai como keyframe, sem esperar o keyframe periódico.
+- **Expiração**: uma stream sem anúncio há mais de **6 s** some da lista.
+- **Saída**: ao fechar a janela, o nó cancela a inscrição no tópico da stream.
+- **Daemon**: o modo daemon (só para testes) se inscreve sozinho em toda stream anunciada, para o teste e2e validar o vídeo.
 
 ## Recebimento e exibição
 
@@ -99,8 +119,8 @@ flowchart LR
     DEC --> WIN["janela minifb"]
 ```
 
-1. Todo `ScreenPacket` recebido registra (ou atualiza) a stream em `active_screen_streams`. Uma stream nova gera o aviso `📺 Nova tela compartilhada por 'Alice'`.
-2. `/screen watch <nick|stream|pubkey>` abre a janela e passa a repassar os quadros dessa stream.
+1. Todo `ScreenAnnounce` recebido registra (ou atualiza) a stream em `active_screen_streams`. Uma stream nova gera o aviso `📺 Nova tela compartilhada por 'Alice'`.
+2. `/screen watch <nick|stream|pubkey>` inscreve no tópico da stream, abre a janela e passa a repassar os quadros dela.
 3. O repasse passa pelo **`KeyframeGate`** para uma fila de **3 quadros** (`VIEWER_QUEUE_FRAMES`).
 
 ### Por que o KeyframeGate existe

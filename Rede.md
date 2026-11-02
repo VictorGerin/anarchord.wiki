@@ -69,10 +69,12 @@ Configuração em `node.rs`:
 | `p2p-anarchord/server/<id>` | `ServerMessage` (blocos, ações, pedidos de cadeia) | Membros do servidor |
 | `p2p-anarchord/server/<id>/channel/<canal>` | `ChatMessage` | Quem está no canal do servidor |
 | `p2p-anarchord/server/<id>/voice/<sala>` | `VoicePacket` | Quem está na sala de voz do servidor |
-| `p2p-anarchord/screens` | `ScreenPacket` | Todos |
+| `p2p-anarchord/screens` | `ScreenAnnounce` (a cada 2 s) | Todos no Lobby |
+| `p2p-anarchord/screens/<stream>` | `ScreenPacket` | Quem assiste aquela stream |
+| `p2p-anarchord/server/<id>/screens` e `.../screens/<stream>` | Anúncio e quadros, cifrados com MLS | Membros / quem assiste |
 | `p2p-anarchord/direct-files` | `FileTransferMessage` | Todos |
 
-Os tópicos `screens` e `direct-files` são globais: todo nó recebe todos os quadros de vídeo e todos os blocos de arquivo da rede, mesmo os que não são para ele. Ver [limitações](Limitacoes-e-Roadmap).
+O tópico `direct-files` é global: todo nó recebe todos os blocos de arquivo da rede, mesmo os que não são para ele. A tela não tem mais esse problema: o tópico de telas só leva anúncios, e os quadros vão num tópico por stream assinado só por quem assiste. Ver [limitações](Limitacoes-e-Roadmap).
 
 ## Mensagens de aplicação
 
@@ -82,8 +84,9 @@ Todas são serializadas em **JSON** (`serde_json`). O loop principal identifica 
 2. `VoicePacket` ([Voz](Voz))
 3. `FileTransferMessage` ([Arquivos](Transferencia-de-Arquivos))
 4. `ScreenPacket` ([Tela](Compartilhamento-de-Tela))
+5. `ScreenAnnounce` (depois do `ScreenPacket`, porque um quadro também desserializaria como anúncio)
 
-Campos `Vec<u8>` (áudio, vídeo, blocos de arquivo) viram arrays de números em JSON, o que **aumenta o tamanho em ~3,5x**. Um keyframe de 96 KB em 1080p trafega como ~340 KB. Trocar por um formato binário está no [roadmap](Limitacoes-e-Roadmap).
+No servidor, assinaturas (`signature` de blocos, certificados e ações) e os dados MLS (`key_package`, `commit`, `welcome`) são gravados como **string base64** (`crate::b64`, que ainda aceita o formato antigo em array). Os demais campos `Vec<u8>` (áudio, vídeo, blocos de arquivo) viram arrays de números em JSON, o que **aumenta o tamanho em ~3,5x**. Um keyframe de 96 KB em 1080p trafega como ~340 KB. Trocar por um formato binário está no [roadmap](Limitacoes-e-Roadmap).
 
 ## Ciclo de vida de uma conexão
 

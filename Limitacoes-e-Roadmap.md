@@ -8,16 +8,16 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 
 | Problema | Onde | Página |
 |---|---|---|
-| Nome do arquivo recebido usado sem sanitização: pode gravar fora de `downloads/`. Com o aceite automático do daemon, qualquer par grava arquivos na máquina do daemon. | `main.rs` | [Arquivos](Transferencia-de-Arquivos#limitações-e-riscos) |
-| Arquivos trafegam num tópico global (todo nó recebe tudo de todos), e a tela do **Lobby** também. Em servidores, a tela tem tópico próprio e é cifrada. | `main.rs` | [Rede](Rede#tópicos) |
+| Arquivos trafegam num tópico global (todo nó recebe tudo de todos). | `main.rs` | [Rede](Rede#tópicos) |
 | Entrar e ser removido do grupo cifrado de um servidor depende do dono online. Até a remoção, o banido é só ignorado (ainda decifra). | `community/e2ee.rs` | [Servidores](Servidores-e-Moderacao#criptografia-de-ponta-a-ponta-mls) |
-| Ofertas de arquivo sem limite de tamanho; o arquivo inteiro fica em memória. | `file_transfer.rs` | [Arquivos](Transferencia-de-Arquivos#limitações-e-riscos) |
 | Chaves privadas (identidade e chave do servidor) em texto puro no disco. | `identity.rs`, `community/` | [Identidade](Identidade#arquivo-de-identidade) |
 
 ### Corrigidos recentemente
 - ~~Assinatura do chat não verificada / personificação~~: agora `ChatMessage::verify` exige assinatura válida e que o autor seja quem publicou.
 - ~~Gossipsub `Permissive`~~: agora `Strict`.
 - ~~Moderador revogado mantendo efeito com datas falsas~~: a cadeia ordena por posição, não por data.
+- ~~Nome de arquivo recebido sem sanitização~~: `sanitize_file_name` + `save_received_file` (sem sobrescrever, sempre dentro de `downloads/`) e limite de 512 MiB. O aceite automático do daemon continua, porque o daemon só existe para testes.
+- ~~Tela do Lobby num tópico global~~: anúncio a cada 2 s e quadros num tópico por stream, só para quem assiste.
 - ~~Servidor fechado legível por quem está fora~~ e ~~banido continuando a falar na voz e na tela~~: conteúdo de servidor cifrado com MLS, e o banido é removido do grupo.
 
 ## 🟠 Funcionamento e desempenho
@@ -53,14 +53,13 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 - Servidores: espaços (Lobby e servidores), cadeia de configuração assinada, certificados com níveis e renovação automática, bans com prazo, allow-list, convites
 
 **Próximos passos sugeridos**
-1. Sanitizar nomes de arquivo recebidos e rever o aceite automático do daemon.
-2. Permitir que moderadores administrem o grupo MLS (admitir e remover sem o dono online), com os Commits ordenados pela cadeia.
-3. Indicar na TUI (🔐) quando o espaço atual está cifrado e a chave já chegou.
-4. Levar o loop de eventos para o core, atrás de `CoreCommand`/`CoreEvent`, deixando o CLI só como interface.
-5. Formato binário (bincode/CBOR) e canônico para mensagens e assinaturas, com o tipo definido pelo tópico.
-6. Transferência de arquivos por stream direto (request-response do libp2p), fora do loop principal.
-7. Encoder H.264 por hardware em cada plataforma, com openh264 como fallback.
-8. Chave raiz do servidor offline, que certifica uma chave de administração do dia a dia (o modelo de certificados já permite).
+1. Permitir que moderadores administrem o grupo MLS (admitir e remover sem o dono online), com os Commits ordenados pela cadeia.
+2. Indicar na TUI (🔐) quando o espaço atual está cifrado e a chave já chegou.
+3. Levar o loop de eventos para o core, atrás de `CoreCommand`/`CoreEvent`, deixando o CLI só como interface.
+4. Formato binário (bincode/CBOR) e canônico para mensagens e assinaturas, com o tipo definido pelo tópico.
+5. Transferência de arquivos por stream direto (request-response do libp2p), fora do loop principal.
+6. Encoder H.264 por hardware em cada plataforma, com openh264 como fallback.
+7. Chave raiz do servidor offline, que certifica uma chave de administração do dia a dia (o modelo de certificados já permite).
 
 **Fase 5 (planejada)**
 - GUI desktop com Tauri usando o core
