@@ -9,9 +9,8 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 | Problema | Onde | Página |
 |---|---|---|
 | Nome do arquivo recebido usado sem sanitização: pode gravar fora de `downloads/`. Com o aceite automático do daemon, qualquer par grava arquivos na máquina do daemon. | `main.rs` | [Arquivos](Transferencia-de-Arquivos#limitações-e-riscos) |
-| **Servidor fechado não é privado**: a allow-list faz os membros ignorarem quem está fora, mas as mensagens trafegam abertas e quem souber o id pode ler os canais. | `community/` | [Servidores](Servidores-e-Moderacao#servidor-fechado-allow-list) |
-| Bans e allow-list valem **só para o chat**. Voz e tela de um banido ainda chegam, porque `VoicePacket` e `ScreenPacket` não ligam o autor a quem publicou. | `main.rs` | [Servidores](Servidores-e-Moderacao) |
-| Arquivos e vídeo trafegam em tópicos globais: todo nó recebe tudo de todos. | `main.rs` | [Rede](Rede#tópicos) |
+| Arquivos trafegam num tópico global (todo nó recebe tudo de todos), e a tela do **Lobby** também. Em servidores, a tela tem tópico próprio e é cifrada. | `main.rs` | [Rede](Rede#tópicos) |
+| Entrar e ser removido do grupo cifrado de um servidor depende do dono online. Até a remoção, o banido é só ignorado (ainda decifra). | `community/e2ee.rs` | [Servidores](Servidores-e-Moderacao#criptografia-de-ponta-a-ponta-mls) |
 | Ofertas de arquivo sem limite de tamanho; o arquivo inteiro fica em memória. | `file_transfer.rs` | [Arquivos](Transferencia-de-Arquivos#limitações-e-riscos) |
 | Chaves privadas (identidade e chave do servidor) em texto puro no disco. | `identity.rs`, `community/` | [Identidade](Identidade#arquivo-de-identidade) |
 
@@ -19,6 +18,7 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 - ~~Assinatura do chat não verificada / personificação~~: agora `ChatMessage::verify` exige assinatura válida e que o autor seja quem publicou.
 - ~~Gossipsub `Permissive`~~: agora `Strict`.
 - ~~Moderador revogado mantendo efeito com datas falsas~~: a cadeia ordena por posição, não por data.
+- ~~Servidor fechado legível por quem está fora~~ e ~~banido continuando a falar na voz e na tela~~: conteúdo de servidor cifrado com MLS, e o banido é removido do grupo.
 
 ## 🟠 Funcionamento e desempenho
 
@@ -54,8 +54,8 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 
 **Próximos passos sugeridos**
 1. Sanitizar nomes de arquivo recebidos e rever o aceite automático do daemon.
-2. **Criptografia dos servidores fechados**: chave do grupo distribuída a quem está na allow-list e trocada quando alguém sai.
-3. Assinar voz e tela por autor, para bans e allow-list valerem também ali.
+2. Permitir que moderadores administrem o grupo MLS (admitir e remover sem o dono online), com os Commits ordenados pela cadeia.
+3. Indicar na TUI (🔐) quando o espaço atual está cifrado e a chave já chegou.
 4. Levar o loop de eventos para o core, atrás de `CoreCommand`/`CoreEvent`, deixando o CLI só como interface.
 5. Formato binário (bincode/CBOR) e canônico para mensagens e assinaturas, com o tipo definido pelo tópico.
 6. Transferência de arquivos por stream direto (request-response do libp2p), fora do loop principal.

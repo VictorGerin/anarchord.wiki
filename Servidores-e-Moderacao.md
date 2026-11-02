@@ -90,13 +90,50 @@ Outras proteções:
 
 `/server ban Bob 3d spam` bane por 3 dias (`30m`, `12h`, `3d`, `2w` ou `perm`). O ban guarda a data de fim (UTC) e **expira sozinho**: cada membro compara com o próprio relógio.
 
+## Criptografia de ponta a ponta (MLS)
+
+Chat, voz e tela de um servidor trafegam **cifrados** com [MLS (RFC 9420)](https://www.rfc-editor.org/rfc/rfc9420), via o crate `openmls` ([`community/e2ee.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/community/e2ee.rs)). Quem não está no grupo vê só bytes ilegíveis, mesmo assinando os tópicos.
+
+- **Cada servidor é um grupo MLS** (group id = id do servidor). Suíte `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`.
+- **A chave MLS de cada pessoa é a própria chave Ed25519 da identidade**, e a credencial é a pubkey. Quem está no grupo é exatamente quem diz ser. Ao receber, o remetente autenticado pelo MLS precisa bater com o autor declarado em chat, voz e tela, ou o pacote é descartado.
+- **Só o nó do dono administra o grupo** (Commits): as épocas ficam lineares e não há fork. Commits de qualquer outro membro são ignorados.
+
+```mermaid
+sequenceDiagram
+    participant B as Bob (entrando)
+    participant A as Dono
+    participant M as Membros
+    B->>A: KeyPackage (pacote de chave, a cada 15 s até entrar)
+    A->>A: autorizado? (não banido; allow-list se fechado)
+    A->>M: Commit (adiciona Bob: nova época)
+    A->>B: Welcome (chave do grupo, só para o Bob)
+    Note over B,M: conversa cifrada entre todos
+    A->>M: Commit (remove banido: troca a chave)
+    Note over B,M: o removido não decifra mais nada
+```
+
+| Situação | O que acontece |
+|---|---|
+| Entrar | O membro publica o pacote de chave. O dono, quando online, admite se ele tiver direito e manda o Welcome |
+| **Ban ou saída da allow-list** | A manutenção do dono remove a pessoa do grupo: **a chave é trocada** e ela não lê, não ouve e não vê mais nada do servidor |
+| Membro perdeu um Commit (estava offline) | Descarta o grupo local e pede entrada de novo; o dono troca a folha antiga pela nova |
+| Pacotes repetidos logo depois da admissão | Ignorados por 60 s (o Welcome pode estar a caminho), para não gerar trocas de chave em cascata |
+| Desbanido | Pode pedir entrada de novo e é readmitido |
+
+O estado MLS fica em `<identidade>.servers/mls-state.json`.
+
+**Limitações**
+- **Entrar e ser removido do grupo depende do dono online.** Conversar não: os membros que já estão no grupo cifram e decifram entre si.
+- Até o dono aplicar a remoção, o filtro por ban continua valendo como proteção extra (o banido é ignorado, mas ainda decifra).
+- Um membro desonesto pode repassar o conteúdo decifrado. Nenhuma criptografia impede isso.
+
 ## Servidor fechado (allow-list)
 
 `/server close` fecha o servidor. A partir daí só participam o dono, os moderadores ativos e quem está na **allow-list** (`/server allow <par>`; moderadores com a permissão `Admit` também podem admitir):
 - membros **ignoram mensagens** de quem está fora;
 - membros **não entregam a cadeia** a quem está fora (o pedido de cadeia é identificado pelo PeerId de quem publicou).
 
-> ⚠️ A allow-list **não impede que alguém de fora leia** os canais: as mensagens trafegam abertas no Gossipsub, e quem souber o id do servidor pode se inscrever nos tópicos. Privacidade de verdade exige criptografia com uma chave do grupo, que está no [roadmap](Limitacoes-e-Roadmap).
+Com a [criptografia MLS](#criptografia-de-ponta-a-ponta-mls), quem está fora da allow-list **não é admitido no grupo** e não consegue ler o conteúdo, mesmo sabendo o id e se inscrevendo nos tópicos.
 
 ## Fork
 
@@ -140,6 +177,7 @@ Tudo isso também está nos menus da TUI (F1 e clique num membro). Ver [CLI e TU
 
 ## Testes
 
+- `community::e2ee::tests` (9): troca de mensagens cifradas, quem está fora não decifra, **removido perde o acesso**, Commit de quem não é o dono é ignorado, pacote de chave precisa ser de quem publicou, membro fora de sincronia volta, desbanido é readmitido, regras de entrada do dono, persistência.
 - `community::chain::tests` (13): encadeamento, blocos forjados, lacunas, fork convergente, **ação incluída depois da revogação sem efeito (inclusive com data falsa)**, regras de nível, ban de autoridade superior, ban temporário, certificado expirado, permissão, data no futuro, allow-list, janela de renovação, identidade pessoal do dono como nível 0.
 - `community::tests` (14): sincronização, lacuna, ação provisória → consolidada, **revogação desfazendo ações provisórias**, renovação automática, política configurável, servidor fechado, persistência e arquivo adulterado.
 - `community::cert::tests` (4): certificados forjados ou alterados, certificado roubado e durações.

@@ -45,6 +45,7 @@ O projeto é um workspace Rust com dois crates:
 | Voz com Opus | ✅ Funciona, com [limitações de áudio](Voz#limitações-conhecidas) |
 | Compartilhamento de tela H.264 | ✅ ~28 FPS em 720p, ~19 FPS em 1080p ([benchmarks](Benchmarks)) |
 | Transferência de arquivos | ⚠️ Funciona, mas tem [problemas de segurança](Transferencia-de-Arquivos#limitações-e-riscos) |
-| Servidores (Lobby + servidores, cadeia de configuração, moderadores com certificado, bans com prazo, allow-list) | ✅ Funciona; servidor fechado ainda **não é criptografado** ([detalhes](Servidores-e-Moderacao)) |
+| Servidores (Lobby + servidores, cadeia de configuração, moderadores com certificado, bans com prazo, allow-list) | ✅ Funciona ([detalhes](Servidores-e-Moderacao)) |
+| Criptografia de ponta a ponta nos servidores (MLS): chat, voz e tela; ban remove do grupo | ✅ Funciona; entrar e remover dependem do dono online |
 | TUI com menus (F1), menus de contexto, histórico e Tab | ✅ Funciona |
 | GUI desktop (Tauri) e mobile | ⏳ Planejado |

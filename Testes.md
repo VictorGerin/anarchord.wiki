@@ -19,7 +19,7 @@ cargo test --release -p p2p-core --test benchmark_video_fps
 
 | Suíte | Onde | Testes | O que cobre |
 |---|---|---|---|
-| Unitários do core | `crates/p2p-core/src/**` | 72 | Identidade, chat assinado, tracker, bootstrap, DHT, relay, voz, arquivos, tela e **servidores** (cadeia, certificados, regras, persistência) |
+| Unitários do core | `crates/p2p-core/src/**` | 81 | Identidade, chat assinado, tracker, bootstrap, DHT, relay, voz, arquivos, tela e **servidores** (cadeia, certificados, regras, persistência) |
 | Integração do core | `crates/p2p-core/tests/two_nodes.rs` | 6 | Dois nós reais em localhost, incluindo chat ligado ao autor e a cadeia de um servidor |
 | CLI e TUI | `crates/p2p-cli/src/**` | 48 | Comandos, presença e fluxo completo de servidor (com nós reais), barra de entrada, menus e interação da TUI |
 | Benchmark | `crates/p2p-core/tests/benchmark_video_fps.rs` | 1 | Encoder H.264 ≥ 30 FPS em 640×360 |
@@ -73,7 +73,7 @@ Ver a lista em [Servidores e moderação](Servidores-e-Moderacao#testes). Destaq
 - **ação incluída na cadeia depois da revogação não tem efeito, mesmo com data falsa anterior**;
 - revogação desfaz as ações provisórias do moderador nos membros;
 - fork resolvido da mesma forma em todos os membros, qualquer que seja a ordem de chegada;
-- fluxo completo entre dois nós reais pela interface: convite, entrada, certificado, recusa por nível, revogação, ban de 1 h e histórico idêntico nos dois.
+- fluxo completo entre dois nós reais pela interface: convite, entrada, **chave do grupo recebida, mensagem cifrada entregue**, certificado, recusa por nível, revogação, ban de 1 h, **banido removido do grupo e sem acesso às mensagens seguintes**, e histórico idêntico nos dois.
 
 ### Compartilhamento de tela
 
