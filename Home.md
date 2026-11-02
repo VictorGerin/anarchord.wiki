@@ -41,9 +41,10 @@ O projeto é um workspace Rust com dois crates:
 | Conexão TCP + QUIC criptografada (Noise / TLS) | ✅ Funciona |
 | Descoberta: mDNS (LAN), DHT Amino, trackers BitTorrent | ✅ Funciona |
 | Relay + hole punching (DCUtR) atrás de NAT | ✅ Reservas em relays públicos confirmadas; hole punching ponta a ponta ainda não validado entre duas redes reais |
-| Chat em canais com presença na sala | ✅ Funciona (assinatura das mensagens ainda **não é verificada** no recebimento) |
+| Chat em canais com presença na sala | ✅ Funciona, com assinatura verificada e autor ligado a quem publicou |
 | Voz com Opus | ✅ Funciona, com [limitações de áudio](Voz#limitações-conhecidas) |
 | Compartilhamento de tela H.264 | ✅ ~28 FPS em 720p, ~19 FPS em 1080p ([benchmarks](Benchmarks)) |
 | Transferência de arquivos | ⚠️ Funciona, mas tem [problemas de segurança](Transferencia-de-Arquivos#limitações-e-riscos) |
-| Servidores e moderação assinados | 🧩 Implementado no core, ainda não ligado à interface |
+| Servidores (Lobby + servidores, cadeia de configuração, moderadores com certificado, bans com prazo, allow-list) | ✅ Funciona; servidor fechado ainda **não é criptografado** ([detalhes](Servidores-e-Moderacao)) |
+| TUI com menus (F1), menus de contexto, histórico e Tab | ✅ Funciona |
 | GUI desktop (Tauri) e mobile | ⏳ Planejado |

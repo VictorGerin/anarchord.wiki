@@ -19,9 +19,9 @@ cargo test --release -p p2p-core --test benchmark_video_fps
 
 | Suíte | Onde | Testes | O que cobre |
 |---|---|---|---|
-| Unitários do core | `crates/p2p-core/src/**` | 40 | Identidade, tracker, bootstrap, DHT, relay, voz, arquivos, servidores, tela |
-| Integração do core | `crates/p2p-core/tests/two_nodes.rs` | 4 | Dois nós reais em localhost |
-| CLI e TUI | `crates/p2p-cli/src/**` | 13 | Parser de comandos, argumentos, presença (com nós reais) e renderização da TUI |
+| Unitários do core | `crates/p2p-core/src/**` | 72 | Identidade, chat assinado, tracker, bootstrap, DHT, relay, voz, arquivos, tela e **servidores** (cadeia, certificados, regras, persistência) |
+| Integração do core | `crates/p2p-core/tests/two_nodes.rs` | 6 | Dois nós reais em localhost, incluindo chat ligado ao autor e a cadeia de um servidor |
+| CLI e TUI | `crates/p2p-cli/src/**` | 48 | Comandos, presença e fluxo completo de servidor (com nós reais), barra de entrada, menus e interação da TUI |
 | Benchmark | `crates/p2p-core/tests/benchmark_video_fps.rs` | 1 | Encoder H.264 ≥ 30 FPS em 640×360 |
 | E2E Docker | `tests/run_docker_tests.py` | 4 verificações | 4 nós isolados em redes Docker |
 
@@ -44,7 +44,9 @@ Também com dois nós reais: verificam que um par conectado e inscrito no canal 
 
 ### TUI
 
-`ui.rs` renderiza a interface num terminal virtual de 140×40 (`TestBackend`) e procura texto na tela:
+`ui/mod.rs` renderiza a interface num terminal virtual de 140×40 (`TestBackend`) e procura texto na tela. Teclado e mouse são simulados com `handle_key` e `handle_mouse`, que devolvem as ações em vez de enviá-las.
+
+Exibição:
 - o próprio nick sempre aparece em "Membros";
 - um par presente na sala aparece com o início da pubkey (`Bob (224d73)`);
 - quem sai da sala some da lista;
@@ -52,7 +54,26 @@ Também com dois nós reais: verificam que um par conectado e inscrito no canal 
 - desconexão atualiza o contador `[Swarm: N]`;
 - mensagens de chat e membros da sala de voz são exibidos.
 
-Esses testes encontraram, na primeira execução, um bug visual: o título do painel era cortado e o contador do swarm nunca aparecia.
+Interação:
+- **F1 → Criar servidor → digitar o nome → Enter** gera `/server create <nome>`; resposta obrigatória vazia mantém o diálogo aberto; Esc cancela;
+- navegação com ↑↓, números e Esc; submenu "Trocar de espaço" lista os servidores;
+- itens de servidor só aparecem dentro de um servidor;
+- clique num membro → menu → Banir ▸ 7 dias → motivo gera `/server ban Bob 7d spam`;
+- clique num canal entra nele; botão direito abre o menu do canal; clique em item do menu;
+- comandos não aparecem como mensagem no chat; `/help` abre a ajuda;
+- ↑ recupera o histórico; Tab completa nicks; PgUp rola o chat; Ctrl+C sai mesmo com menu aberto.
+
+`ui/editor.rs` e `ui/menu.rs` têm testes próprios: edição com cursor, histórico (inclusive persistido em disco), Tab, menus por contexto.
+
+Esses testes já encontraram bugs reais: o título do painel de membros era cortado e o contador do swarm nunca aparecia; o clique no membro usava a lista errada; e, no fluxo completo de servidor, **um moderador conseguia banir a identidade pessoal do dono** (corrigido registrando o dono na gênese da cadeia).
+
+### Servidores
+
+Ver a lista em [Servidores e moderação](Servidores-e-Moderacao#testes). Destaques:
+- **ação incluída na cadeia depois da revogação não tem efeito, mesmo com data falsa anterior**;
+- revogação desfaz as ações provisórias do moderador nos membros;
+- fork resolvido da mesma forma em todos os membros, qualquer que seja a ordem de chegada;
+- fluxo completo entre dois nós reais pela interface: convite, entrada, certificado, recusa por nível, revogação, ban de 1 h e histórico idêntico nos dois.
 
 ### Compartilhamento de tela
 

@@ -20,7 +20,7 @@ flowchart TB
         VOICE["voice.rs"]
         SCREEN["screen/<br/>encoder · decoder · capture"]
         FILES["file_transfer.rs"]
-        SRV["server.rs"]
+        COMM["community/<br/>cadeia · certificados · espaços"]
     end
     TUI <-->|UiEvent / UiAction| MAIN
     MAIN --> NODE
@@ -28,6 +28,7 @@ flowchart TB
     MAIN --> RELAY
     MAIN --> VOICE
     MAIN --> SCREEN
+    MAIN --> COMM
     MAIN --> FILES
     MAIN --> PRES
     MAIN --> VIEW
@@ -52,8 +53,8 @@ Hoje esse princípio está cumprido em boa parte, mas não totalmente: o **loop 
 | `voice.rs` | 606 | `VoicePacket`, Opus, VAD, `JitterBuffer`, `VoiceEngine` (cpal) ([Voz](Voz)) |
 | `screen/` | 900 | Compartilhamento de tela, separado por plataforma ([Tela](Compartilhamento-de-Tela)) |
 | `file_transfer.rs` | 205 | Mensagens e montagem de arquivos em blocos ([Arquivos](Transferencia-de-Arquivos)) |
-| `server.rs` | 352 | Manifesto de servidor e moderação assinados ([Servidores](Servidores-e-Moderacao)) |
-| `api.rs` | 36 | `ChatMessage`, `CoreCommand`, `CoreEvent` |
+| `community/` | 1954 | Espaços (Lobby e servidores), cadeia de configuração, certificados de moderador, registro de servidores ([Servidores](Servidores-e-Moderacao)) |
+| `api.rs` | 140 | `ChatMessage` assinada e verificada, conversão pubkey ↔ PeerId, `CoreCommand`, `CoreEvent` |
 
 ### Divisão por plataforma
 
@@ -74,9 +75,10 @@ O `xcap` está declarado só para `windows`, `linux` e `macos` no `Cargo.toml`. 
 
 | Arquivo | Linhas | Responsabilidade |
 |---|---|---|
-| `main.rs` | 1819 | Argumentos, inicialização, **loop de eventos principal**, comandos do usuário |
-| `ui.rs` | 615 | TUI Ratatui: chat, membros da sala, sala de voz, barra de status |
-| `presence.rs` | 137 | Tópico de canal e cálculo de membros da sala |
+| `main.rs` | 2453 | Argumentos, inicialização, **loop de eventos principal**, comandos do usuário e de servidor |
+| `ui/` | 1864 | TUI Ratatui: tela (`mod.rs`), barra de entrada com histórico e Tab (`editor.rs`), menus (`menu.rs`) |
+| `spaces.rs` | 218 | Parser dos comandos `/server` e troca do canal ativo |
+| `presence.rs` | 137 | Cálculo de membros da sala |
 | `screen_viewer.rs` | 129 | Janela minifb que exibe a tela de outro par |
 
 ## Threads e tarefas em execução

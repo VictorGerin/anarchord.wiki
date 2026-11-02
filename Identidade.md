@@ -67,7 +67,11 @@ Quando o Identify de um par Anarchord chega, o CLI registra `PeerId → (nick, p
 ## Assinaturas
 
 `UserIdentity::sign(bytes)` assina qualquer conteúdo com Ed25519. É usado por:
-- mensagens de chat ([Chat e salas](Chat-e-Salas));
-- manifestos de servidor e ações de moderação ([Servidores e moderação](Servidores-e-Moderacao)).
+- mensagens de chat, verificadas no recebimento ([Chat e salas](Chat-e-Salas));
+- ações de moderação de moderadores ([Servidores e moderação](Servidores-e-Moderacao)).
+
+Servidores têm uma **chave própria**, separada da identidade pessoal: ela assina os blocos da cadeia de configuração e os certificados de moderador. A identidade pessoal de quem cria o servidor fica registrada na gênese com nível 0.
+
+`api::pubkey_hex_from_peer_id` faz o caminho inverso do PeerId: extrai a pubkey Ed25519 embutida nele. É assim que o nó sabe quem publicou uma mensagem.
 
 Além disso, toda mensagem Gossipsub é assinada pelo libp2p com a chave do nó (`MessageAuthenticity::Signed`).

@@ -57,7 +57,7 @@ Configuração em `node.rs`:
 | `mesh_n` / `mesh_n_low` / `mesh_n_high` | 2 / 1 / 12 | Funciona até com 2 nós (testes locais) |
 | `mesh_outbound_min` | 0 | Permite malha só com conexões de entrada |
 | `flood_publish` | `true` | Publica para todos os inscritos no tópico imediatamente |
-| `validation_mode` | `Permissive` | ⚠️ Aceita mensagens sem assinatura; ver [limitações](Limitacoes-e-Roadmap) |
+| `validation_mode` | `Strict` | Toda mensagem precisa de autor e assinatura válidos. É o que permite ligar o autor de uma mensagem de chat a quem a publicou |
 | autenticidade | `Signed` | Mensagens publicadas por este nó são assinadas com a chave dele |
 
 ### Tópicos
@@ -66,6 +66,9 @@ Configuração em `node.rs`:
 |---|---|---|
 | `p2p-anarchord/channel/<canal>` | `ChatMessage` | Quem está no canal de texto (padrão `geral`) |
 | `p2p-anarchord/voice/<sala>` | `VoicePacket` | Quem está na sala de voz |
+| `p2p-anarchord/server/<id>` | `ServerMessage` (blocos, ações, pedidos de cadeia) | Membros do servidor |
+| `p2p-anarchord/server/<id>/channel/<canal>` | `ChatMessage` | Quem está no canal do servidor |
+| `p2p-anarchord/server/<id>/voice/<sala>` | `VoicePacket` | Quem está na sala de voz do servidor |
 | `p2p-anarchord/screens` | `ScreenPacket` | Todos |
 | `p2p-anarchord/direct-files` | `FileTransferMessage` | Todos |
 

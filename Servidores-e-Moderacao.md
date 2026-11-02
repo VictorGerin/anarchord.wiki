@@ -1,64 +1,147 @@
 # Servidores e moderação
 
-[← Home](Home) · Código: [`server.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/server.rs)
+[← Home](Home) · Código: [`community/`](https://github.com/VictorGerin/anarchord/tree/main/crates/p2p-core/src/community) (core), [`spaces.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-cli/src/spaces.rs) (comandos)
 
-> 🧩 Implementado e testado no core, mas **ainda não ligado à interface nem à rede**: nenhum comando do CLI cria servidores, e manifestos e ações de moderação não são publicados nem recebidos.
+## Espaços: o Lobby e os servidores
 
-## Ideia
+Toda conversa acontece num **espaço**:
 
-Um "servidor" (no sentido do Discord: uma comunidade com canais) não roda em lugar nenhum. Ele é um **manifesto assinado**: quem tem a chave do servidor define nome, canais, moderadores e banidos, e qualquer nó consegue verificar matematicamente que o manifesto é autêntico.
+| Espaço | Dono | Canais | Moderação |
+|---|---|---|---|
+| **🌐 Lobby** | ninguém | qualquer nome (`/join jogos`) | nenhuma |
+| **🏰 Servidor** | quem tem a chave do servidor | definidos na configuração | moderadores com certificado, bans, allow-list |
 
-## Manifesto (`ServerMetadata`)
+O Lobby existe porque numa rede sem servidor central **não há como achar um servidor sem já conhecê-lo**. É no Lobby que as pessoas se encontram e trocam convites. Os canais de cada servidor ficam num namespace próprio de tópicos (`p2p-anarchord/server/<id>/channel/<nome>`), então o `#geral` de um servidor não se mistura com o `#geral` do Lobby nem com o de outro servidor.
 
-```rust
-pub struct ServerPayload {
-    pub server_id: String,           // pubkey Ed25519 da identidade do servidor (hex)
-    pub name: String,
-    pub version: u64,                // incrementa a cada atualização
-    pub channels: Vec<Channel>,      // id, nome, tipo: Text | Voice | ScreenShare
-    pub moderators: Vec<String>,     // pubkeys
-    pub banned_users: Vec<String>,   // pubkeys
-}
+## O que é um servidor
 
-pub struct ServerMetadata {
-    pub payload: ServerPayload,
-    pub signature: Vec<u8>,          // Ed25519 do server_id sobre o JSON do payload
-}
+Não existe máquina nenhuma. **Um servidor é uma cadeia de blocos de configuração assinada por uma chave própria**, a chave do servidor:
+
+- O **id do servidor** é a pubkey dessa chave (64 caracteres hex).
+- Quem tem a chave privada (`<identidade>.servers/<id>.owner-key.json`) é o **dono**. Só ele escreve blocos.
+- Todos os membros guardam a cadeia e calculam o mesmo estado a partir dela: nome, canais, moderadores, bans, allow-list e política de certificados.
+
+### A cadeia de configuração ("blockchain" sem mineração)
+
+```
+Bloco n (assinado pela chave do servidor)
+  altura n · hash do bloco n-1 · data UTC do dono
+  entradas: [ criar canal, emitir/revogar certificado, ban (até), desban,
+              allow-list +/−, fechar/abrir, política, incluir ação de moderador ]
 ```
 
-- `ServerMetadata::new_signed(identidade, nome, canais)`: cria a versão 1. O `server_id` é a pubkey da identidade que assina.
-- `verify_signature()`: confere a assinatura com a chave em `server_id`. Um atacante não consegue forjar um manifesto em nome de outro servidor.
-- `sign_update(identidade)`: incrementa `version` e reassina. Só funciona com a identidade dona do servidor.
-- `add_moderator`, `remove_moderator`, `ban_user`, `unban_user`: alteram o payload e reassinam.
-- `save_to` / `load_from`: persistem em JSON. `load_from` verifica a assinatura ao carregar.
-- `is_moderator(pubkey)`: o dono do servidor é sempre moderador.
+Como **só a chave do servidor escreve**, não há disputa nem consenso: é uma cadeia de hashes assinada, como o histórico do Git. Cada membro verifica assinatura e encadeamento. Adulterar um bloco quebra a corrente, e um arquivo salvo adulterado perde a cadeia a partir do ponto alterado.
 
-## Ações de moderação (`ModerationAction`)
+O **bloco 0 (gênese)** traz o nome, os canais iniciais (`#geral` e `🔊 voz`), a **identidade pessoal do dono** e a política de certificados. `/server history` mostra a cadeia inteira, ou seja, o **histórico versionado** de todas as alterações, com data UTC.
 
-Moderadores (que não têm a chave do servidor) agem por **ações assinadas**:
-
-```rust
-pub struct ModerationActionPayload {
-    pub server_id: String,
-    pub action: ModerationType,      // Ban | Unban | Kick
-    pub target_pubkey: String,
-    pub moderator_pubkey: String,
-    pub timestamp: u64,
-    pub reason: String,
-}
+```mermaid
+flowchart LR
+    G["#0 gênese<br/>'Rust Guild', dono"] --> B1["#1 certificado<br/>Bob, nível 1"] --> B2["#2 inclui ação<br/>Bob baniu X (3d)"] --> B3["#3 revoga<br/>certificado do Bob"] --> B4["#4 dono baniu Y<br/>(permanente)"]
 ```
 
-`ModerationAction::verify(&servidor)` aceita a ação só se:
-1. ela é para este servidor (`server_id` igual);
-2. quem assinou é moderador segundo o manifesto atual;
-3. a assinatura Ed25519 confere.
+## Níveis
 
-## Pontos de atenção para quando for integrado
+| Nível | Quem |
+|---|---|
+| **0** | o dono: a chave do servidor **e** a identidade pessoal registrada na gênese |
+| **1, 2, …** | moderadores, conforme o certificado (número maior = menos autoridade) |
+| — | membros comuns |
 
-- A assinatura é feita sobre `serde_json::to_vec(&payload)`. Funciona entre nós Rust com a mesma struct, mas JSON não tem forma canônica: outra implementação (ou uma mudança na ordem dos campos) pode gerar bytes diferentes e invalidar assinaturas. Um formato canônico evita isso.
-- Ações de moderação não têm proteção contra replay além do `timestamp`.
-- Falta definir como manifestos e ações se propagam (ex.: tópico Gossipsub por servidor, com a versão mais alta vencendo) e como os nós aplicam bans (ignorar mensagens de pubkeys banidas).
+Regras:
+- **Só se age sobre quem tem nível maior.** Um moderador nível 1 bane membros e moderadores nível 2, mas não outro nível 1 nem o dono.
+- **Só se desfaz ban de quem tem nível igual ou maior.** Um nível 2 não desfaz ban de nível 1, e ninguém desfaz ban do dono.
+
+## Certificados de moderador
+
+O dono emite um certificado assinado pela chave do servidor:
+
+```
+serial · servidor · pubkey do moderador · nível · permissões [Ban, Admit] · emitido em · válido até
+```
+
+- **A atribuição é instantânea.** O moderador anexa o certificado a cada ação, e qualquer membro valida a ação sem precisar da configuração mais recente. O certificado também é publicado na cadeia, então todos sabem quem modera (`/server info`).
+- **A validade é limitada**: 7 dias por padrão, configurável (`/server policy 7d 2d`).
+- **A renovação é automática.** Quando um certificado entra na **janela de renovação** (padrão: os últimos 2 dias), o dono renova sozinho assim que fica online. Ninguém precisa estar online ao mesmo tempo: o novo certificado vai para a cadeia e o moderador pega quando voltar. Se o dono ficar fora a janela inteira, o certificado expira, e na dúvida o sistema fica com menos poder.
+- **A revogação é feita na cadeia** (`/server mod remove`). Ela só vale para quem já recebeu o bloco. A validade curta limita o pior caso.
+
+## Ações de moderação
+
+| Quem age | Como |
+|---|---|
+| **Dono** | Grava direto num bloco: o efeito é definitivo na hora |
+| **Moderador** | Assina uma **ação** com o próprio certificado e a publica. Ela vale **na hora, como provisória**, para quem recebe |
+
+Quando o dono fica online, a **manutenção automática** inclui as ações provisórias válidas num bloco (**consolidação**), e elas viram definitivas.
+
+### Moderador bloqueado: as ações dele são desfeitas
+
+A ordem que vale é a **posição na cadeia**, não a data declarada. Uma ação de moderador só tem efeito definitivo se entrar na cadeia **enquanto o certificado dele é válido**. Então:
+
+- Um moderador revogado que continua mandando ações, mesmo **com datas falsas anteriores à revogação**, não consegue nada: as ações dele entram na cadeia depois do bloco de revogação e não têm efeito.
+- Ações provisórias dele que estavam valendo nos membros são **desfeitas** assim que o bloco de revogação chega (`↩️ N ação(ões) de moderação desfeita(s)`).
+- Ações dele já consolidadas **antes** da revogação continuam. O dono pode desfazê-las uma a uma.
+
+Outras proteções:
+- Ações datadas mais de 5 minutos no futuro são recusadas.
+- Um certificado roubado sem a chave do moderador não serve, porque a ação precisa da assinatura dele.
+- A mesma ação nunca é aplicada duas vezes.
+
+### Bans com duração
+
+`/server ban Bob 3d spam` bane por 3 dias (`30m`, `12h`, `3d`, `2w` ou `perm`). O ban guarda a data de fim (UTC) e **expira sozinho**: cada membro compara com o próprio relógio.
+
+## Servidor fechado (allow-list)
+
+`/server close` fecha o servidor. A partir daí só participam o dono, os moderadores ativos e quem está na **allow-list** (`/server allow <par>`; moderadores com a permissão `Admit` também podem admitir):
+- membros **ignoram mensagens** de quem está fora;
+- membros **não entregam a cadeia** a quem está fora (o pedido de cadeia é identificado pelo PeerId de quem publicou).
+
+> ⚠️ A allow-list **não impede que alguém de fora leia** os canais: as mensagens trafegam abertas no Gossipsub, e quem souber o id do servidor pode se inscrever nos tópicos. Privacidade de verdade exige criptografia com uma chave do grupo, que está no [roadmap](Limitacoes-e-Roadmap).
+
+## Fork
+
+Se a chave do dono for usada em dois lugares ao mesmo tempo, podem surgir dois blocos diferentes na mesma altura. A regra é determinística: **vence o de menor hash**. Todos os membros escolhem o mesmo ramo, qualquer que seja a ordem em que os blocos chegaram, e a interface avisa (`⚠️ Fork na cadeia...`).
+
+## Rede
+
+Mensagens no tópico de controle `p2p-anarchord/server/<id>`:
+
+| Mensagem | Uso |
+|---|---|
+| `ChainRequest { from_height }` | Quem entrou (ou está atrasado) pede os blocos a partir de uma altura |
+| `Blocks { blocks }` | Blocos novos ou em resposta (até 32 por mensagem) |
+| `Action(ModAction)` | Ação de moderador ainda não consolidada |
+
+- Quem entra no tópico recebe a cadeia de quem já está nele (a cada 2 s no máximo por servidor).
+- Enquanto a cadeia não chega, o pedido é repetido a cada 5 s.
+- Se chega um bloco com lacuna, o membro pede os que faltam.
+- Os membros anunciam o servidor na **DHT** (chave `anarchord-server:<id>`), para quem entra achar membros online mesmo sem conexão prévia.
+
+## Persistência
+
+Em `<identidade>.servers/`, ao lado do arquivo de identidade (cada identidade tem a sua):
+- `<id>.server.json`: blocos da cadeia e ações provisórias;
+- `<id>.owner-key.json`: chave do servidor, **só no nó do dono**. `/server leave` **nunca** apaga esse arquivo.
+
+## Comandos
+
+| Comando | Quem |
+|---|---|
+| `/server create <nome>` · `/server invite` | qualquer um · membro |
+| `/server accept` · `/server join <id>` · `/server switch <nome\|lobby>` · `/lobby` | qualquer um |
+| `/server list` · `/server info` · `/server history` · `/server leave` | membro |
+| `/server channel add <nome> [voz]` · `/server channel remove <nome>` | dono |
+| `/server mod add <par> [nível]` · `/server mod remove <par>` | dono |
+| `/server close` · `/server open` · `/server policy <validade> <janela>` | dono |
+| `/server ban <par> [duração] [motivo]` · `/server unban <par>` | dono, moderador (`Ban`) |
+| `/server allow <par>` · `/server disallow <par>` | dono, moderador (`Admit`) |
+
+Tudo isso também está nos menus da TUI (F1 e clique num membro). Ver [CLI e TUI](CLI-e-TUI).
 
 ## Testes
 
-`server::tests`: criação e verificação de manifesto, rejeição de manifesto forjado e fluxo de moderação (moderador legítimo aceito, impostor rejeitado).
+- `community::chain::tests` (13): encadeamento, blocos forjados, lacunas, fork convergente, **ação incluída depois da revogação sem efeito (inclusive com data falsa)**, regras de nível, ban de autoridade superior, ban temporário, certificado expirado, permissão, data no futuro, allow-list, janela de renovação, identidade pessoal do dono como nível 0.
+- `community::tests` (14): sincronização, lacuna, ação provisória → consolidada, **revogação desfazendo ações provisórias**, renovação automática, política configurável, servidor fechado, persistência e arquivo adulterado.
+- `community::cert::tests` (4): certificados forjados ou alterados, certificado roubado e durações.
+- `two_nodes::test_server_chain_sync_and_moderation_over_network`: sincronização, certificado, ação provisória e consolidação entre dois nós reais.
+- `p2p-cli` `test_server_invite_join_and_ban_flow`: convite, entrada, certificado, recusa por nível, revogação, ban de 1 h e histórico igual nos dois nós, usando as mesmas funções da interface.

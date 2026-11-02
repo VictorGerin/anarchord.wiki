@@ -1,12 +1,17 @@
 # Chat e salas
 
-[← Home](Home) · Código: [`api.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/api.rs), [`presence.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-cli/src/presence.rs), `main.rs`
+[← Home](Home) · Código: [`api.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/api.rs), [`community/`](https://github.com/VictorGerin/anarchord/tree/main/crates/p2p-core/src/community), [`presence.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-cli/src/presence.rs)
 
 ## Canais de texto
 
-Cada canal é um tópico Gossipsub: `p2p-anarchord/channel/<canal>` (função `presence::channel_topic`). Ao iniciar, o nó entra no canal de `--channel` (padrão `geral`). Com `/join <canal>`, ele sai do tópico atual e entra no novo.
+Cada canal é um tópico Gossipsub dentro de um **espaço** (`community::channel_topic`):
 
-Não há lista central de canais: qualquer nome vira um canal, e quem digitar o mesmo nome se encontra nele.
+| Espaço | Tópico | Canais |
+|---|---|---|
+| 🌐 Lobby | `p2p-anarchord/channel/<canal>` | qualquer nome: `/join jogos` cria e entra |
+| 🏰 Servidor | `p2p-anarchord/server/<id>/channel/<canal>` | só os da configuração do servidor ([Servidores](Servidores-e-Moderacao)) |
+
+Ao iniciar, o nó entra no Lobby, no canal de `--channel` (padrão `geral`). Clicar num canal no painel "Canais" da TUI também entra nele.
 
 ## Mensagem de chat
 
@@ -21,33 +26,37 @@ pub struct ChatMessage {
 }
 ```
 
-O remetente assina `"{canal}:{texto}:{timestamp}"` com a sua chave e publica o JSON no tópico do canal. Mensagens com `author_pubkey` igual à do próprio nó são ignoradas no recebimento.
+`ChatMessage::new_signed` assina com a identidade do autor. No recebimento, **`ChatMessage::verify(publisher)`** exige duas coisas:
+1. a assinatura confere com `author_pubkey`;
+2. **quem publicou na rede é o próprio autor**: o PeerId de origem (o `source` do Gossipsub, garantido pelo modo `Strict`) precisa corresponder à `author_pubkey`.
 
-> ⚠️ **A assinatura não é verificada no recebimento.** Além disso, nada liga o `author_pubkey` ao PeerId de quem publicou. Na prática, qualquer nó pode publicar uma mensagem dizendo ser outra pessoa. Ver [limitações](Limitacoes-e-Roadmap).
+A segunda checagem impede alguém de se passar por outra pessoa ou de republicar mensagens antigas dela. Mensagens que falham são descartadas.
+
+Num servidor, também são descartadas mensagens de quem está **banido** e, se o servidor estiver fechado, de quem está **fora da allow-list**. Quem está banido nem consegue enviar: a TUI avisa.
 
 Não há histórico: só recebe a mensagem quem está conectado e inscrito no canal no momento do envio.
 
+## Convites
+
+Para entrar num servidor é preciso o id dele (64 caracteres), que não dá para copiar na TUI, porque ela captura o mouse. Por isso:
+- `/server invite` publica no 🌐 Lobby #geral uma mensagem de convite com o id;
+- quem recebe vê `💡 Convite de Alice: digite /server accept para entrar`;
+- `/server accept` entra no servidor do último convite recebido.
+
 ## Presença na sala
 
-A lista "Membros #canal" da TUI mostra quem está **inscrito no tópico do canal atual**, mesmo que ainda não tenha mandado mensagem.
+O painel "Membros #canal" mostra quem está **inscrito no tópico do canal atual**, mesmo que ainda não tenha mandado mensagem.
 
-`presence::channel_members(gossipsub, peer_metadata, tópico)` cruza duas informações:
-- **quem está inscrito no tópico**: `gossipsub.all_peers()`, que o Gossipsub mantém a partir das mensagens SUBSCRIBE trocadas entre pares conectados;
-- **quem é quem**: o mapa `PeerId → (nick, pubkey)` preenchido pelo [Identify](Identidade#agent_version-como-os-pares-descobrem-o-nick-um-do-outro).
+`presence::channel_members` cruza:
+- quem está inscrito no tópico (`gossipsub.all_peers()`, mantido a partir das mensagens SUBSCRIBE entre pares conectados);
+- quem é quem, pelo mapa `PeerId → (nick, pubkey)` preenchido pelo [Identify](Identidade#agent_version-como-os-pares-descobrem-o-nick-um-do-outro).
 
-A lista é recalculada e enviada à TUI (`UiEvent::ChannelMembers`) quando:
-- chega o Identify de um par Anarchord;
-- alguém entra ou sai do tópico do canal atual (`gossipsub::Event::Subscribed` / `Unsubscribed`);
-- um par Anarchord desconecta;
-- o usuário troca de canal.
+A lista é recalculada quando chega o Identify de alguém, quando alguém entra ou sai do tópico, quando um par desconecta e quando você troca de canal ou de espaço. Nós que não são Anarchord (como os da DHT) nunca aparecem. `[Swarm: N]` no título conta os pares Anarchord identificados.
 
-Pares que não são Anarchord (como os nós do IPFS da DHT) nunca aparecem, porque não têm `agent_version` Anarchord.
+## Testes
 
-O título do painel mostra `[Swarm: N]`, o número de pares Anarchord identificados em qualquer canal.
-
-## Testes que cobrem esta funcionalidade
-
-- `presence::tests::test_connected_peer_appears_as_room_member_without_chatting`: dois nós reais se veem como membros sem trocar mensagens.
-- `presence::tests::test_peer_in_other_channel_is_not_a_member`
-- `two_nodes::test_chat_message_delivered_between_nodes`: uma mensagem sai de Alice e chega a Bob.
-- `ui::tests::*`: a TUI mostra e remove membros corretamente.
+- `api::tests`: mensagem assinada aceita, texto adulterado e personificação recusados, conversão pubkey ↔ PeerId.
+- `two_nodes::test_chat_author_is_bound_to_publisher`: entre dois nós reais, a mensagem genuína é aceita e a falsificação ("sou a Carol") é recusada.
+- `two_nodes::test_chat_message_delivered_between_nodes`
+- `presence::tests`: um par conectado aparece como membro sem mandar mensagem; um par de outro canal não aparece.
+- `ui::tests`: a TUI mostra e remove membros, e limpa os membros ao trocar de espaço.
