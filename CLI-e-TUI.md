@@ -44,7 +44,7 @@
 | Área | Conteúdo |
 |---|---|
 | Cabeçalho | Nick, início da chave, **espaço e canal atuais**, microfone |
-| Chat | Mensagens e eventos do sistema (`⚙️`). O título mostra o canal e a rolagem |
+| Mensagens | Duas abas: **💬 Chat** (só conversas) e **⚙️ Sistema** (notificações do core: conexões, sincronização, convites, avisos), com contador de não lidas. F2 ou clique no nome da aba alterna |
 | Canais | Canais do espaço: clique entra, botão direito abre opções. No Lobby: `/join <qualquer nome>` |
 | Membros | Quem está no canal ([presença](Chat-e-Salas#presença-na-sala)). Clique abre o menu do membro |
 | Sala de voz | Membros e quem está falando |
@@ -60,7 +60,8 @@
 | **↑ / ↓** | Histórico do que você digitou (salvo em disco entre sessões, 500 linhas) |
 | **← → Home End Delete** | Edição com cursor |
 | **Tab** | Completa comandos (`/ser` → `/server `) e nicks e canais (`/send b` → `/send Bob `) |
-| **PgUp / PgDn**, roda do mouse | Rola o chat |
+| **F2** ou clique no nome da aba | Alterna entre as abas Chat e Sistema |
+| **PgUp / PgDn**, roda do mouse | Rola a aba aberta |
 | **Esc** | Fecha menu ou diálogo (no submenu, volta); na barra de entrada, limpa |
 | **1–9** | Num menu aberto, escolhe o item direto |
 | **Ctrl+C** | Sai |
