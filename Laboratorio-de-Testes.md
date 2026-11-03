@@ -7,12 +7,15 @@
 ```bash
 python lab/run.py                 # compila e roda todos os cenários
 python lab/run.py hole file       # só cenários cujo nome contém "hole" ou "file"
-python lab/run.py --no-build      # usa a imagem já compilada
+python lab/run.py --keep-images   # não apaga as imagens no fim
+python lab/run.py --no-build      # usa a imagem de um --keep-images anterior
 python lab/run.py --keep          # mantém os contêineres do cenário que falhar, para investigar
 python lab/run.py --list          # lista os cenários
 ```
 
 Requisitos: Docker (com Compose) e Python 3.9+. Nada mais: o tracker, o relay e o bootstrap rodam dentro do laboratório.
+
+**Limpeza:** no fim, o `run.py` remove os contêineres e as redes dos cenários e também as imagens do laboratório (`anarchord-lab`, `anarchord-toolchain` e versões antigas sem nome, marcadas com o label `anarchord.lab=1`). Os artefatos do cargo ficam em `target/lab-linux`, então a próxima execução só remonta as imagens, sem recompilar as dependências. Ficam o cache de build do Docker e o volume `anarchord-cargo-registry` (crates baixados); para apagá-los: `docker builder prune` e `docker volume rm anarchord-cargo-registry`.
 
 ## Topologia
 
