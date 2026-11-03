@@ -71,7 +71,14 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 6. **Chave raiz do servidor offline:** ela certifica uma chave de administração do dia a dia (o modelo de certificados já permite).
 7. **Laboratório no CI:** GitHub Actions.
 8. **DHT própria do Anarchord:** Kademlia com nome de protocolo próprio, só com nós Anarchord. Bem menos conexões que a Amino; exige nós raiz da comunidade enquanto a rede for pequena.
-9. **Novos cenários do [laboratório](Laboratorio-de-Testes)** (ordem sugerida: relay cai no meio → cone × simétrico → reconexão rápida e oferta para quem entra depois → muitos nós):
+9. **Versionamento pelo Git:**
+   - **Tags SemVer** (`v0.2.0`) como fonte da verdade; a versão de cada build sai de `git describe --tags --dirty` (ex.: `v0.2.0-5-g719bfa0-dirty`). Primeira tag: `v0.1.0`.
+   - **`build.rs` no core** expõe `anarchord::VERSION`, com a versão do `Cargo.toml` como reserva quando não houver Git (ex.: tarball).
+   - **Onde aparece:** `--version` no CLI e no agente, aba Sistema da TUI, evento `Started` (o `events.log` do laboratório registra qual versão rodou).
+   - **`release.py X.Y.Z`:** atualiza os três `Cargo.toml`, faz o commit e cria a tag.
+   - **Depois:** versão no `agent_version` do Identify (avisar "este par usa uma versão mais nova", sem deixar de entender nós antigos) e GitHub Action que compila e publica os binários a cada tag `v*`.
+   - **Versão do app ≠ versão do protocolo:** o protocolo (`wire::VERSION`, `/anarchord/files/1`, `peers/v1`) só muda quando quebra a compatibilidade na rede, e continua sendo decisão manual no código.
+10. **Novos cenários do [laboratório](Laboratorio-de-Testes)** (ordem sugerida: relay cai no meio → cone × simétrico → reconexão rápida e oferta para quem entra depois → muitos nós):
    - **Limitações conhecidas** (o cenário documenta o comportamento atual e acusa quando mudar):
      - *Reconexão rápida:* o nó cai e volta antes de o outro lado perceber; medir quanto tempo as mensagens de sala ficam sem chegar. Base para corrigir (ex.: reinscrever no tópico ao ver par novo).
      - *Oferta para quem entra depois:* Bob entra na sala depois do `/share` da Alice. Falha até o reenvio de ofertas existir.
