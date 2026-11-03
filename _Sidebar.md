@@ -19,5 +19,6 @@
 **Uso e qualidade**
 - [CLI e TUI](CLI-e-TUI)
 - [Testes](Testes)
+- [Laboratório de testes](Laboratorio-de-Testes)
 - [Benchmarks](Benchmarks)
 - [Limitações e roadmap](Limitacoes-e-Roadmap)

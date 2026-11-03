@@ -4,12 +4,26 @@
 
 Sem servidor central, um nó precisa descobrir sozinho onde estão os outros. O Anarchord usa quatro mecanismos ao mesmo tempo:
 
-| Mecanismo | Alcance | Desligado por `--no-auto-bootstrap`? |
+| Mecanismo | Alcance | Configuração |
 |---|---|---|
-| [mDNS](#mdns) | Rede local | Não |
-| [DHT Amino do IPFS](#dht-amino-do-ipfs) | Internet | Sim |
-| [Trackers BitTorrent](#trackers-bittorrent-bep-15) | Internet | Sim |
-| `--connect <multiaddr>` | Endereço específico | Não |
+| [mDNS](#mdns) | Rede local | Ligado por padrão (`mdns`) |
+| [DHT Kademlia](#dht-amino-do-ipfs) | Internet | Bootstrap: nós do IPFS embutidos e/ou `bootstrap` informados |
+| [Trackers BitTorrent](#trackers-bittorrent-bep-15) | Internet | Trackers públicos embutidos e/ou `trackers` informados |
+| `--connect <multiaddr>` | Endereço específico | Sempre |
+
+### Bootstrap configurável e redes isoladas
+
+As listas públicas embutidas (nós de bootstrap do IPFS em `bootstrap.rs` e trackers em `OPENTRACKER_SERVERS`) podem sair do ar ou mudar a qualquer momento. Por isso o core aceita listas próprias:
+
+| `CoreConfig` | `anarchord-agent` | Efeito |
+|---|---|---|
+| `bootstrap` | `--bootstrap <multiaddr>` (repetível) | Nós de bootstrap da DHT (com `/p2p/<id>`) |
+| `trackers` | `--tracker <host:porta>` (repetível) | Trackers UDP |
+| `public_defaults` | `--isolated` desliga | Usa também as listas públicas embutidas |
+| `mdns` | `--no-mdns` desliga | Descoberta na rede local |
+
+- **CLI:** usa as listas públicas, como antes.
+- **[Laboratório](Laboratorio-de-Testes):** roda tudo isolado, com o próprio nó raiz de DHT e o próprio tracker. Tem cenários que provam cada caminho sozinho: só tracker, só DHT, só `--connect`.
 
 Todos os mecanismos usam o mesmo namespace, `global-anarchord-discovery` (`DHT_DISCOVERY_NAMESPACE`). Nós com namespaces diferentes não se encontram pela internet.
 
@@ -25,7 +39,7 @@ flowchart LR
 
 ## mDNS
 
-Ligado sempre. Anuncia e descobre nós na mesma rede local (inclusive na mesma máquina). Ao receber `mdns::Event::Discovered`, o CLI disca o par se ainda não estiver conectado. É o caminho mais rápido: em testes locais os nós se conectam em poucos segundos.
+Ligado por padrão. Anuncia e descobre nós na mesma rede local (inclusive na mesma máquina). Ao receber `mdns::Event::Discovered`, o core disca o par se ainda não estiver conectado. É o caminho mais rápido: em testes locais os nós se conectam em poucos segundos.
 
 ## DHT Amino do IPFS
 
@@ -52,7 +66,7 @@ Com a DHT ativa, o nó se conecta a **centenas de nós do IPFS** (667 em 90 s nu
 
 ## Trackers BitTorrent (BEP 15)
 
-Uma tarefa em segundo plano anuncia o nó em trackers UDP públicos (`OPENTRACKER_SERVERS`), usando o protocolo [BEP 15](https://www.bittorrent.org/beps/bep_0015.html):
+Uma tarefa em segundo plano anuncia o nó nos trackers UDP configurados (os públicos de `OPENTRACKER_SERVERS` e/ou os informados), usando o protocolo [BEP 15](https://www.bittorrent.org/beps/bep_0015.html):
 
 1. **Connect**: handshake com a constante mágica `0x41727101980`, recebe um `connection_id`.
 2. **Announce**: envia o `info_hash` (20 bytes) com a porta do nó e recebe a lista de pares (6 bytes cada: IPv4 + porta).
@@ -89,6 +103,24 @@ sequenceDiagram
    - candidatos são pares cujo Identify anuncia o protocolo HOP do Circuit Relay v2 e têm endereço **público** direto em TCP ou QUIC (IPs privados, CGNAT `100.64/10`, loopback, WebSocket e WebTransport são descartados);
    - mantém até **2 reservas** (`MAX_RELAY_RESERVATIONS`);
    - se uma reserva cai, o relay vai para a lista de falhas e outro é tentado.
-3. **DCUtR**: quando alguém conecta via relay, os dois lados tentam abrir uma conexão direta ao mesmo tempo. O resultado aparece no log (`Hole punching OK` ou falha, mantendo o relay).
+3. **DCUtR**: quando alguém conecta via relay, os dois lados tentam abrir uma conexão direta ao mesmo tempo. O resultado vira evento: `NetworkEvent::HolePunched` ou `HolePunchFailed` (e a conexão segue pelo relay).
 
-Medido: atrás de NAT doméstico, o AutoNAT detecta `Private` e as 2 reservas são aceitas em relays públicos da rede IPFS em poucos segundos. O hole punching entre duas redes reais diferentes ainda não foi validado.
+### Por que o hole punching acontece por QUIC
+
+O DCUtR usa o endereço público **observado** de cada nó (o IP e a porta que o NAT mostra para fora).
+- **TCP:** a conexão de saída usa uma porta efêmera, diferente da porta de escuta, então o endereço observado não serve para entrar.
+- **QUIC:** o mesmo socket UDP escuta e disca, e a porta se mantém no NAT.
+
+Por isso o nó deve falar QUIC com o relay. No laboratório, o bootstrap inclui o endereço QUIC do relay.
+
+### Validado no laboratório
+
+No [laboratório](Laboratorio-de-Testes), com roteadores NAT reais (iptables):
+- **NAT cone:** o AutoNAT detecta o NAT, os dois nós reservam no relay, conectam pelo circuito e o **DCUtR promove para conexão direta**.
+- **NAT simétrico:** não há conexão direta, e chat e arquivos passam pelo relay.
+
+Na internet, atrás de NAT doméstico, as reservas em relays públicos da rede IPFS também foram confirmadas. Falta validar o hole punching entre duas redes domésticas reais diferentes.
+
+### Servidor de relay
+
+Um nó público pode atender como relay (`relay_server`, `--relay-server` no agente). Os circuitos aceitam até **1 GB e 1 hora**. O padrão do libp2p, 128 KB e 2 minutos, só serve para sinalização: um arquivo pelo relay nunca terminava, e foi o laboratório que mostrou isso.

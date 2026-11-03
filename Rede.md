@@ -2,7 +2,7 @@
 
 [← Home](Home) · Código: [`node.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/node.rs), [`protocol/behaviour.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/protocol/behaviour.rs)
 
-Toda a rede é construída sobre o [libp2p](https://libp2p.io/) 0.54, em `P2PNode::new(identity, porta)`.
+Toda a rede é construída sobre o [libp2p](https://libp2p.io/) 0.54, em `P2PNode::with_options(identity, NodeOptions { port, relay_server, lab, mdns })` (o `P2PNode::new(identity, porta)` usa os padrões).
 
 ## Transportes
 
@@ -12,7 +12,7 @@ Toda a rede é construída sobre o [libp2p](https://libp2p.io/) 0.54, em `P2PNod
 | Criptografia | Noise no TCP; TLS 1.3 embutido no QUIC |
 | Multiplexação | Yamux no TCP; nativa no QUIC |
 | DNS | Resolve `/dns4`, `/dns6` e `/dnsaddr` (necessário para os bootstrap do IPFS) |
-| Relay | Cliente Circuit Relay v2 (endereços `/p2p-circuit`) |
+| Relay | Cliente Circuit Relay v2 (endereços `/p2p-circuit`); servidor opcional (`relay_server`) para nós públicos que se oferecem como relay |
 
 As features `rsa` e `dns` do libp2p estão ligadas porque os nós de bootstrap da DHT Amino usam chaves RSA e endereços `/dnsaddr/`.
 
@@ -31,18 +31,20 @@ Conexões sem uso são fechadas após **60 s** (`idle_connection_timeout`).
 
 ## Behaviours
 
-O `AppBehaviour` combina 8 protocolos:
+O `AppBehaviour` combina 10 protocolos:
 
 | Behaviour | Para quê |
 |---|---|
 | `kademlia` | DHT Amino do IPFS (`/ipfs/kad/1.0.0`): descoberta de outros nós Anarchord ([detalhes](Descoberta-e-NAT#dht-amino-do-ipfs)) |
 | `gossipsub` | Todas as mensagens de aplicação (chat, voz, tela, arquivos) |
 | `identify` | Troca de endereços, protocolos suportados e `agent_version` ([Identidade](Identidade#agent_version-como-os-pares-descobrem-o-nick-um-do-outro)) |
-| `mdns` | Descoberta automática na rede local |
+| `mdns` | Descoberta automática na rede local (opcional: desligado no laboratório, para os testes de descoberta não serem contaminados) |
 | `ping` | Mantém e mede as conexões |
 | `autonat` | Descobre se o nó é alcançável de fora (público) ou está atrás de NAT |
 | `dcutr` | Hole punching: promove uma conexão via relay a conexão direta |
 | `relay_client` | Reserva endereços em relays públicos quando atrás de NAT |
+| `relay_server` | Atende como relay (só com `relay_server`). Circuitos de até 1 GB e 1 hora: o padrão do libp2p (128 KB, 2 min) só serve para sinalização, e nossos relays carregam chat, voz e arquivos de quem não consegue hole punching |
+| `files` | Protocolo `/anarchord/files/1` (request-response): manifestos e pedaços de arquivo direto entre dois pares ([Arquivos](Transferencia-de-Arquivos)) |
 
 O protocolo do Identify se apresenta como `/p2p-anarchord/1.0.0`.
 
@@ -53,7 +55,7 @@ Configuração em `node.rs`:
 | Parâmetro | Valor | Motivo |
 |---|---|---|
 | `heartbeat_interval` | 500 ms | Malha converge rápido |
-| `max_transmit_size` | 1 MB | Comporta keyframes de vídeo e blocos de arquivo em JSON |
+| `max_transmit_size` | 1 MB | Comporta keyframes de vídeo (os arquivos não passam pelo Gossipsub) |
 | `mesh_n` / `mesh_n_low` / `mesh_n_high` | 2 / 1 / 12 | Funciona até com 2 nós (testes locais) |
 | `mesh_outbound_min` | 0 | Permite malha só com conexões de entrada |
 | `flood_publish` | `true` | Publica para todos os inscritos no tópico imediatamente |
@@ -72,21 +74,48 @@ Configuração em `node.rs`:
 | `p2p-anarchord/screens` | `ScreenAnnounce` (a cada 2 s) | Todos no Lobby |
 | `p2p-anarchord/screens/<stream>` | `ScreenPacket` | Quem assiste aquela stream |
 | `p2p-anarchord/server/<id>/screens` e `.../screens/<stream>` | Anúncio e quadros, cifrados com MLS | Membros / quem assiste |
-| `p2p-anarchord/direct-files` | `FileTransferMessage` | Todos |
 
-O tópico `direct-files` é global: todo nó recebe todos os blocos de arquivo da rede, mesmo os que não são para ele. A tela não tem mais esse problema: o tópico de telas só leva anúncios, e os quadros vão num tópico por stream assinado só por quem assiste. Ver [limitações](Limitacoes-e-Roadmap).
+**Arquivos:**
+- **Na sala:** só passam mensagens pequenas do enxame (`SwarmMessage`): a oferta, o mapa de pedaços de cada par e o pedido "quem tem?". Elas vão no tópico do canal, cifradas com MLS em servidor.
+- **Fora dos tópicos:** manifesto e pedaços vão direto entre dois pares, pelo protocolo `/anarchord/files/1`.
+- **Sem tópico global:** um nó só recebe os bytes de um arquivo que ele pediu.
 
-## Mensagens de aplicação
+**Tela:** o tópico de telas só leva anúncios, e os quadros vão num tópico por stream, inscrito só por quem assiste.
 
-Todas são serializadas em **JSON** (`serde_json`). O loop principal identifica o tipo tentando desserializar em ordem:
+## Formato das mensagens
 
-1. `ChatMessage` ([Chat](Chat-e-Salas))
-2. `VoicePacket` ([Voz](Voz))
-3. `FileTransferMessage` ([Arquivos](Transferencia-de-Arquivos))
-4. `ScreenPacket` ([Tela](Compartilhamento-de-Tela))
-5. `ScreenAnnounce` (depois do `ScreenPacket`, porque um quadro também desserializaria como anúncio)
+Toda mensagem publicada num tópico vai num envelope binário ([`wire.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/wire.rs)):
 
-No servidor, assinaturas (`signature` de blocos, certificados e ações) e os dados MLS (`key_package`, `commit`, `welcome`) são gravados como **string base64** (`crate::b64`, que ainda aceita o formato antigo em array). Os demais campos `Vec<u8>` (áudio, vídeo, blocos de arquivo) viram arrays de números em JSON, o que **aumenta o tamanho em ~3,5x**. Um keyframe de 96 KB em 1080p trafega como ~340 KB. Trocar por um formato binário está no [roadmap](Limitacoes-e-Roadmap).
+```
+[versão: 1 byte][tipo: 1 byte][corpo: postcard]
+```
+
+| Tipo | Mensagem |
+|---|---|
+| 1 | `ChatMessage` ([Chat](Chat-e-Salas)) |
+| 2 | `VoicePacket` ([Voz](Voz)) |
+| 3 | `SwarmMessage` (oferta, mapa de pedaços, pedido) ([Arquivos](Transferencia-de-Arquivos)) |
+| 4 | `ScreenPacket` (quadro de vídeo) ([Tela](Compartilhamento-de-Tela)) |
+| 5 | `ScreenAnnounce` |
+| 6 | `ServerMessage` (só no tópico de controle de servidor) ([Servidores](Servidores-e-Moderacao)) |
+
+- **O tipo vem no byte:** o receptor não precisa adivinhar. Versão diferente, tipo desconhecido ou corpo ilegível: a mensagem é descartada.
+- **[postcard](https://postcard.jamesmunns.com/)** é compacto e determinístico, e tem a especificação do formato publicada. Bytes (áudio, vídeo, assinaturas, dados MLS) viajam como bytes: um quadro de 20 KB ocupa ~20 KB, contra mais de 3x em JSON.
+- **No disco continua JSON** (identidade, servidores, estado MLS, downloads parciais), legível. O helper `b64` escreve bytes como base64 no JSON e como bytes crus no binário.
+
+### Assinaturas canônicas
+
+Tudo o que é assinado (chat, blocos da cadeia, certificados, ações de moderação, manifestos de arquivo) é assinado sobre `wire::signing_bytes(domínio, corpo)`:
+
+```
+"anarchord/<domínio>/v1" + 0x00 + postcard(corpo)
+```
+
+- **Canônico:** a mesma estrutura sempre gera os mesmos bytes, então outra implementação que siga a especificação do postcard verifica as mesmas assinaturas.
+- **Separação de domínio:** uma assinatura de chat não serve como assinatura de bloco.
+- **Corrige uma ambiguidade antiga:** o chat assinava o texto `"canal:texto:data"`, e dois pares canal/texto diferentes podiam produzir o mesmo texto assinado.
+
+A mudança de formato quebrou a compatibilidade com versões anteriores: nós antigos não se entendem com os novos, e as cadeias de servidor salvas antes ficaram com assinaturas inválidas.
 
 ## Ciclo de vida de uma conexão
 
@@ -102,4 +131,4 @@ sequenceDiagram
     Note over A,B: A partir daqui as mensagens dos tópicos em comum fluem
 ```
 
-Quando várias conexões com o mesmo par existem (ex.: TCP e QUIC, ou duas interfaces de rede), o libp2p mantém todas. O CLI só considera o par desconectado quando `num_established` chega a 0.
+Quando várias conexões com o mesmo par existem (ex.: TCP e QUIC, ou duas interfaces de rede), o libp2p mantém todas. O core só considera o par desconectado quando `num_established` chega a 0, e avisa a interface com `NetworkEvent::Connected` na primeira conexão (indicando se é relayada) e de novo quando surge a primeira conexão direta (ex.: depois do hole punching).

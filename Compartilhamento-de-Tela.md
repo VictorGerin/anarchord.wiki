@@ -39,7 +39,7 @@ flowchart LR
 |---|---|---|
 | `desktop::MonitorSource` | Windows, Linux, macOS | Prefere `xcap` `video_recorder()`: uma **sessão contínua** (no Windows, Windows Graphics Capture) que entrega frames só quando a tela muda. Se não estiver disponível, cai para `capture_image()` a cada frame, ritmado pelo FPS. |
 | `external::ExternalSource` | Todas (essencial em Android/iOS) | O app hospedeiro captura com a API da plataforma (MediaProjection, ReplayKit) e chama `ExternalFrameSender::push(w, h, rgba)`. Frames com tamanho errado são rejeitados. |
-| `SyntheticSource` | Todas | Gradiente com barra animada 640×360, para bots (`--synth-video`) e testes. Também é usada se o monitor pedido não existir. |
+| `SyntheticSource` | Todas | Gradiente com barra animada 640×360, para bots (`anarchord-agent --synth-video`) e testes. Também é usada se o monitor pedido não existir. |
 
 A troca para `video_recorder` foi o principal ganho de desempenho: `capture_image()` no Windows **recria a sessão de captura a cada chamada** (~33 ms por frame).
 
@@ -86,7 +86,7 @@ pub struct ScreenPacket {
 }
 ```
 
-Publicado em JSON no **tópico da stream**: `<tópico de telas>/<stream_id>` (no Lobby, `p2p-anarchord/screens/screen:ab12cd34`; num servidor, `p2p-anarchord/server/<id>/screens/<stream_id>`, cifrado com MLS).
+Publicado no [formato binário](Rede#formato-das-mensagens) no **tópico da stream**: `<tópico de telas>/<stream_id>` (no Lobby, `p2p-anarchord/screens/screen:ab12cd34`; num servidor, `p2p-anarchord/server/<id>/screens/<stream_id>`, cifrado com MLS).
 
 ## Anúncio e tópico por stream
 
@@ -106,7 +106,8 @@ sequenceDiagram
 - **Keyframe imediato**: quando alguém se inscreve no tópico da minha stream, o encoder recebe `request_keyframe()` e o próximo quadro sai como keyframe, sem esperar o keyframe periódico.
 - **Expiração**: uma stream sem anúncio há mais de **6 s** some da lista.
 - **Saída**: ao fechar a janela, o nó cancela a inscrição no tópico da stream.
-- **Daemon**: o modo daemon (só para testes) se inscreve sozinho em toda stream anunciada, para o teste e2e validar o vídeo.
+- **Assistir sem janela**: `CoreCommand::WatchScreen` sem canal de quadros (ex.: `anarchord-agent`) só conta os quadros (`ScreenEvent::FrameReceived` a cada 60). Com `--auto-accept`, o agente assiste toda stream anunciada. É o que o [laboratório](Laboratorio-de-Testes) usa para validar o vídeo entre NATs.
+- **Janela fechada**: quando o usuário fecha a janela do viewer, o core percebe pelo canal de quadros e sai da transmissão sozinho.
 
 ## Recebimento e exibição
 
@@ -143,7 +144,7 @@ A fila curta mantém a latência baixa: com 30 quadros, o atraso podia acumular 
 | `/screen start [monitor] [qualidade]` | Transmite (padrão: monitor 0, 720p, 30 FPS) |
 | `/screen stop` | Para a transmissão |
 | `/screen watch <nick>` | Abre a janela com a tela de outro par (ESC fecha) |
-| `--synth-video` | Transmite vídeo sintético ao iniciar |
+| `anarchord-agent --synth-video` | Transmite vídeo sintético ao iniciar |
 
 Parar e começar de novo rapidamente é seguro: cada sessão tem a própria flag de parada, então as threads da sessão anterior sempre encerram.
 

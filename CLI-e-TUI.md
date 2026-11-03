@@ -1,6 +1,6 @@
 # CLI e TUI
 
-[← Home](Home) · Código: [`main.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-cli/src/main.rs), [`ui/`](https://github.com/VictorGerin/anarchord/tree/main/crates/p2p-cli/src/ui), [`spaces.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-cli/src/spaces.rs)
+[← Home](Home) · Código: [`main.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-cli/src/main.rs), [`render.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-cli/src/render.rs), [`ui/`](https://github.com/VictorGerin/anarchord/tree/main/crates/p2p-cli/src/ui), [`spaces.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-cli/src/spaces.rs)
 
 ## Argumentos
 
@@ -12,11 +12,17 @@
 | `--connect <multiaddr>` | — | Conecta direto a um endereço ao iniciar |
 | `--channel <canal>` | `geral` | Canal inicial no Lobby |
 | `--auto-voice <sala>` | — | Entra numa sala de voz do Lobby ao iniciar |
-| `--daemon` | desligado | Sem TUI; eventos no stdout ([modo daemon](#modo-daemon)) |
-| `--synth-audio` | desligado | Transmite uma melodia gerada na sala de voz |
-| `--synth-video` | desligado | Transmite vídeo sintético 640×360 |
 | `--no-auto-bootstrap` | desligado | Desliga a DHT e os trackers (só mDNS e `--connect`) |
 | `--log-file <arquivo>` | — | Grava logs `DEBUG` (tracing) no arquivo |
+
+O `p2p-cli` é só para pessoas. Para bots, servidores e testes, use o [`anarchord-agent`](#anarchord-agent-nó-sem-interface).
+
+## Como o CLI usa o core
+
+O CLI não tem lógica de rede: ele sobe o core (`Core::start`), e uma ponte (`bridge`) liga a TUI a ele.
+- O texto digitado vira `CoreCommand`, via `parse_user_input`.
+- Os `CoreEvent` viram atualizações de tela e linhas de texto, via `render.rs`.
+- O core roda na tarefa principal e a TUI numa tarefa separada.
 
 ## A TUI
 
@@ -43,7 +49,7 @@
 
 | Área | Conteúdo |
 |---|---|
-| Cabeçalho | Nick, início da chave, **espaço e canal atuais**, microfone |
+| Cabeçalho | Nick, início da chave, **espaço e canal atuais**, microfone. **Clique no microfone** liga/desliga; **clique no espaço** abre o menu de troca (Lobby e servidores) |
 | Mensagens | Duas abas: **💬 Chat** (só conversas) e **⚙️ Sistema** (notificações do core: conexões, sincronização, convites, avisos), com contador de não lidas. F2 ou clique no nome da aba alterna |
 | Canais | Canais do espaço: clique entra, botão direito abre opções. No Lobby: `/join <qualquer nome>` |
 | Membros | Quem está no canal ([presença](Chat-e-Salas#presença-na-sala)). Clique abre o menu do membro |
@@ -57,6 +63,8 @@
 | **F1** ou **Ctrl+K** | Menu principal |
 | **Clique num membro** | Menu do membro: enviar arquivo, assistir tela; num servidor, banir (1 h, 1 dia, 7 dias, permanente), desbanir, tornar/remover moderador, admitir/remover da allow-list |
 | **Clique num canal** | Entra no canal (ou na sala de voz). Botão direito: opções |
+| **Clique no 🎙️ do cabeçalho** | Liga/desliga o microfone |
+| **Clique no espaço do cabeçalho** | Menu de troca de espaço (Lobby e servidores) |
 | **↑ / ↓** | Histórico do que você digitou (salvo em disco entre sessões, 500 linhas) |
 | **← → Home End Delete** | Edição com cursor |
 | **Tab** | Completa comandos (`/ser` → `/server `) e nicks e canais (`/send b` → `/send Bob `) |
@@ -71,7 +79,7 @@
 - 🏰 Criar servidor… (pergunta o nome) · 📨 Aceitar último convite · 🔀 Trocar de espaço ▸ (Lobby e seus servidores) · 🔗 Entrar em servidor pelo id…
 - **Num servidor**: convidar, criar canal de texto / sala de voz, informações, 📜 histórico de alterações, fechar/abrir, política de certificados, sair do servidor
 - **No Lobby**: entrar em canal…
-- Voz (entrar/sair), mutar, compartilhar/parar tela, pares, dispositivos, ajuda, sair
+- Voz (entrar/sair), mutar, 📎 compartilhar arquivo na sala…, 📁 arquivos, compartilhar/parar tela, pares, dispositivos, ajuda, sair
 
 Os menus só geram os mesmos comandos de texto da tabela abaixo. As caixas de diálogo ("Nome do novo servidor") preenchem o argumento. Assim o backend é o mesmo, digitando ou usando o menu.
 
@@ -85,7 +93,7 @@ Qualquer texto que não começa com `/` é mensagem no canal atual. **Comandos n
 | `/join <canal>` · `/lobby` | Troca de canal · volta ao Lobby |
 | `/peers` · `/devices` | Pares Anarchord conectados · dispositivos de áudio |
 | `/voice join <sala>` · `/voice leave` · `/mute` | Voz |
-| `/send <par> <arquivo>` · `/accept <hash>` · `/reject <hash>` | Arquivos |
+| `/share <arquivo>` · `/send <par> <arquivo>` · `/get <id>` · `/reject <id>` · `/files` · `/unshare <id>` | [Arquivos](Transferencia-de-Arquivos#comandos) (`/accept` é sinônimo de `/get`) |
 | `/screen list` · `/screen start [monitor] [qualidade]` · `/screen stop` · `/screen watch <par>` | Tela |
 | `/server ...` | Servidores, moderação e allow-list; lista completa em [Servidores](Servidores-e-Moderacao#comandos) |
 | `/quit` | Encerra o nó (avisa os trackers) |
@@ -96,18 +104,41 @@ Qualquer texto que não começa com `/` é mensagem no canal atual. **Comandos n
 - Os testes chamam esses métodos e renderizam a interface num terminal virtual (`TestBackend`), verificando o texto da tela.
 - `ui/editor.rs` (barra de entrada) e `ui/menu.rs` (menus como dados) têm testes próprios.
 
+- A ponte também é testada com **dois cores reais**: uma TUI de mentira digita `/share`, a oferta aparece para o outro, ele digita `/get <id>`, e o teste confere a barra de progresso, o arquivo em disco, `/files`, `/unshare` e `/reject`.
+
 Ver [Testes](Testes#tui).
 
-## Modo daemon
+## anarchord-agent (nó sem interface)
 
-`--daemon` roda sem TUI, para bots e servidores:
-- imprime os eventos no stdout (conexões identificadas, mensagens, voz, telas, arquivos);
-- **aceita automaticamente** todas as ofertas de arquivo (⚠️ ver [riscos](Transferencia-de-Arquivos#limitações-e-riscos));
-- não lê o stdin, então não há como digitar comandos;
-- só inicializa o áudio com `--synth-audio` ou `--auto-voice`.
+[`crates/p2p-agent`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-agent/src/main.rs) é um binário à parte, que usa o core como biblioteca, igual à TUI. Ele substitui o antigo `--daemon` do CLI.
+
+```bash
+anarchord-agent --nick Radio --data-dir radio --auto-voice geral --synth-audio --synth-video
+echo '{"JoinChannel":"geral"}' | anarchord-agent --nick Bot --isolated --bootstrap /ip4/10.0.0.5/tcp/4001/p2p/12D3...
+```
+
+**Protocolo:** uma mensagem JSON por linha.
+- **stdin:** `CoreCommand`, por exemplo `{"SendMessage":"oi"}`, `{"Server":{"Create":"Guilda"}}`, `{"GetFile":"bafkreia"}`, `"ListPeers"`. O fim do stdin encerra o nó.
+- **stdout:** `CoreEvent`, por exemplo `{"File":{"Completed":{...}}}` ou `{"Network":{"Connected":{"peer_id":"...","relayed":false,...}}}`.
+- **stderr:** logs (`RUST_LOG`).
+
+| Argumento | Descrição |
+|---|---|
+| `--nick`, `--data-dir`, `--port`, `--channel` | Identidade, servidores e downloads ficam em `--data-dir` |
+| `--bootstrap <multiaddr>` (repetível) | Bootstrap da DHT |
+| `--tracker <host:porta>` (repetível) | Tracker BitTorrent UDP |
+| `--connect <multiaddr>` | Disca ao iniciar |
+| `--isolated` | Não usa os bootstraps do IPFS nem os trackers públicos embutidos: só o que for informado |
+| `--no-discovery` · `--no-mdns` | Desliga DHT e trackers · desliga mDNS |
+| `--relay-server` | Atende como relay (nó público) |
+| `--lab` | Rede de laboratório: IPs privados valem como públicos e o AutoNAT é rápido |
+| `--audio` · `--synth-audio` · `--synth-video` · `--auto-voice <sala>` | Áudio do sistema · melodia sintética · vídeo sintético · sala de voz ao iniciar |
+| `--auto-accept` | Baixa todo arquivo oferecido e assiste toda tela anunciada |
+
+É o que o [laboratório de testes](Laboratorio-de-Testes) usa para dirigir cada nó.
 
 ## Logs
 
 - TUI sem `--log-file`: logs desligados, para não bagunçar a tela.
-- `--daemon`: logs `INFO` no stdout.
-- `--log-file arquivo.log`: logs `DEBUG` do libp2p e da aplicação. Os eventos mostrados na TUI (ex.: "Identidade confirmada") **não** vão para o log.
+- `anarchord-agent`: logs no stderr, nível escolhido por `RUST_LOG` (padrão `warn`).
+- `--log-file arquivo.log`: logs `DEBUG` do libp2p e da aplicação. Os eventos mostrados na TUI **não** vão para o log.

@@ -1,6 +1,6 @@
 # Voz
 
-[← Home](Home) · Código: [`voice.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/voice.rs), `main.rs`
+[← Home](Home) · Código: [`voice.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/voice.rs), [`runtime/voice.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/runtime/voice.rs)
 
 ## Pipeline
 
@@ -9,7 +9,7 @@ flowchart LR
     MIC["Microfone<br/>(cpal)"] -->|"frames de 960 amostras<br/>(20 ms @ 48 kHz)"| VAD{"VAD<br/>energia ≥ 8?"}
     VAD -->|não| X["descarta"]
     VAD -->|sim| OPUS["Opus<br/>(VoIP)"]
-    OPUS --> PKT["VoicePacket<br/>JSON"]
+    OPUS --> PKT["VoicePacket<br/>binário (postcard)"]
     PKT --> GS["Gossipsub<br/>voice/&lt;sala&gt;"]
     GS --> JB["JitterBuffer<br/>(por remetente)"]
     JB --> DEC["Opus decode<br/>(por remetente)"]
@@ -72,11 +72,11 @@ Cada pacote recebido marca o remetente como "falando". A cada 200 ms o nó verif
 | `/voice join <sala>` | Entra na sala (inscreve no tópico) |
 | `/voice leave` | Sai da sala |
 | `/mute` | Liga/desliga o microfone |
-| `/devices` | Lista microfones e alto-falantes (modo daemon) |
+| `/devices` | Lista microfones e alto-falantes |
 | `--auto-voice <sala>` | Entra na sala ao iniciar |
-| `--synth-audio` | Transmite uma melodia chiptune gerada (bots e testes) |
+| `anarchord-agent --synth-audio` | Transmite uma melodia chiptune gerada (bots e testes) |
 
-No modo `--daemon` sem `--synth-audio` e sem `--auto-voice`, o áudio não é inicializado. Isso evita loops de erro do ALSA em servidores sem placa de som.
+O `anarchord-agent` só abre o áudio do sistema com `--audio`. Isso evita loops de erro do ALSA em servidores e contêineres sem placa de som.
 
 ## Limitações conhecidas
 

@@ -97,6 +97,8 @@ Chat, voz e tela de um servidor trafegam **cifrados** com [MLS (RFC 9420)](https
 - **Cada servidor é um grupo MLS** (group id = id do servidor). Suíte `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`.
 - **A chave MLS de cada pessoa é a própria chave Ed25519 da identidade**, e a credencial é a pubkey. Quem está no grupo é exatamente quem diz ser. Ao receber, o remetente autenticado pelo MLS precisa bater com o autor declarado em chat, voz e tela, ou o pacote é descartado.
 - **Só o nó do dono administra o grupo** (Commits): as épocas ficam lineares e não há fork. Commits de qualquer outro membro são ignorados.
+- **Welcome só do dono.** O id do servidor é público, então qualquer um poderia criar um grupo MLS com o mesmo id e mandar um Welcome para atrair um membro. O que o membro mandasse a partir daí seria lido pelo atacante. Por isso o `join` só aceita o Welcome se quem o enviou for o dono registrado na cadeia. A checagem confere a **credencial e também a chave de assinatura**, porque numa credencial básica a pubkey não fica presa à chave que assina.
+- **Commit "fora de sincronia" só do dono.** Um Commit de época futura não pode ser verificado. Ele só faz o membro descartar o grupo (e pedir entrada de novo) se quem o publicou no Gossipsub for o dono. Sem isso, qualquer um derrubaria o grupo de todos repetidamente.
 
 ```mermaid
 sequenceDiagram
@@ -126,6 +128,11 @@ O estado MLS fica em `<identidade>.servers/mls-state.json`.
 - **Entrar e ser removido do grupo depende do dono online.** Conversar não: os membros que já estão no grupo cifram e decifram entre si.
 - Até o dono aplicar a remoção, o filtro por ban continua valendo como proteção extra (o banido é ignorado, mas ainda decifra).
 - Um membro desonesto pode repassar o conteúdo decifrado. Nenhuma criptografia impede isso.
+
+**O que a DHT pode e não pode fazer**
+- **O que fica na DHT:** só "quem está online neste servidor" (registro de provedor). Configuração, nome e dono não ficam lá.
+- **Anunciar-se sem a chave do servidor não dá poder nenhum:** blocos, certificados e ações exigem assinaturas que a pessoa não tem, e o conteúdo é cifrado.
+- **Ataque Sybil:** muitos PeerIds falsos anunciados na chave do servidor podem impedir quem entra de achar os membros. Não falsifica nada, mas é negação de serviço (ver [Limitações](Limitacoes-e-Roadmap)).
 
 ## Servidor fechado (allow-list)
 

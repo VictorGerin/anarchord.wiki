@@ -48,7 +48,7 @@ Eles se encontram sozinhos por mDNS em poucos segundos e aparecem em "Membros #g
 p2p-cli --nick Bob --connect /ip4/192.168.0.10/tcp/40000
 ```
 
-O endereço é um [multiaddr](https://docs.libp2p.io/concepts/fundamentals/addressing/). O nó imprime os endereços em que está escutando ao iniciar (em modo `--daemon`) ou na barra de log da TUI.
+O endereço é um [multiaddr](https://docs.libp2p.io/concepts/fundamentals/addressing/). O nó mostra os endereços em que está escutando na aba ⚙️ Sistema da TUI.
 
 ## Rede isolada (sem internet)
 
@@ -56,14 +56,21 @@ O endereço é um [multiaddr](https://docs.libp2p.io/concepts/fundamentals/addre
 p2p-cli --nick Alice --no-auto-bootstrap
 ```
 
-Desliga a DHT e os trackers. A descoberta fica só por mDNS e `--connect`. É o modo usado nos testes Docker.
+Desliga a DHT e os trackers. A descoberta fica só por mDNS e `--connect`. Para uma rede própria com bootstrap e tracker seus, use o `anarchord-agent` com `--isolated --bootstrap ... --tracker ...` (é o que o [laboratório](Laboratorio-de-Testes) faz).
 
-## Modo daemon (bots e servidores)
+## Bots e servidores: anarchord-agent
 
 ```bash
-p2p-cli --daemon --nick Radio --auto-voice geral --synth-audio --synth-video
+anarchord-agent --nick Radio --data-dir radio --auto-voice geral --synth-audio --synth-video
 ```
 
-Sem TUI: imprime os eventos no stdout, aceita arquivos automaticamente e, com as flags acima, entra na sala de voz `geral` tocando uma melodia e transmite vídeo sintético. Ver [CLI e TUI](CLI-e-TUI#modo-daemon).
+Nó sem interface, controlado por JSON no stdin/stdout: entra na sala de voz `geral` tocando uma melodia e transmite vídeo sintético. Ver [anarchord-agent](CLI-e-TUI#anarchord-agent-nó-sem-interface).
+
+## Testes de ponta a ponta
+
+```bash
+cargo test --workspace --lib --bins --test two_nodes --test runtime
+python lab/run.py        # nós em contêineres atrás de NATs reais (precisa de Docker)
+```
 
 Próximos passos: [CLI e TUI](CLI-e-TUI) para os comandos, ou [Arquitetura](Arquitetura) para entender o código.

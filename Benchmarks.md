@@ -68,7 +68,9 @@ Threads quase não ajudam em conteúdo de tela comum, mas ajudam bastante em con
 | Keyframe em JSON | ~190 KB | ~340 KB |
 | P-frame (rolagem) | 3–7 KB | 4–10 KB |
 
-O JSON multiplica o tamanho por ~3,5 porque bytes viram números em texto. Mesmo assim, nenhum pacote passou do limite de 1 MB do Gossipsub.
+O JSON multiplicava o tamanho por ~3,5 porque bytes viravam números em texto. Mesmo assim, nenhum pacote passou do limite de 1 MB do Gossipsub.
+
+> Essas medições são de antes do [formato binário](Rede#formato-das-mensagens). Hoje o quadro trafega com o tamanho do vídeo mais algumas dezenas de bytes (um keyframe de ~96 KB em 1080p ocupa ~96 KB, não ~340 KB).
 
 ## Rede
 

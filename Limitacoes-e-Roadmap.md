@@ -8,15 +8,19 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 
 | Problema | Onde | Página |
 |---|---|---|
-| Arquivos trafegam num tópico global (todo nó recebe tudo de todos). | `main.rs` | [Rede](Rede#tópicos) |
+| Chaves privadas (identidade e chave do servidor) em texto puro no disco. Quem copia a chave do servidor vira o dono. | `identity.rs`, `community/` | [Identidade](Identidade#arquivo-de-identidade) |
 | Entrar e ser removido do grupo cifrado de um servidor depende do dono online. Até a remoção, o banido é só ignorado (ainda decifra). | `community/e2ee.rs` | [Servidores](Servidores-e-Moderacao#criptografia-de-ponta-a-ponta-mls) |
-| Chaves privadas (identidade e chave do servidor) em texto puro no disco. | `identity.rs`, `community/` | [Identidade](Identidade#arquivo-de-identidade) |
+| Ataque Sybil na DHT: muitos PeerIds falsos anunciados na chave de um servidor podem impedir quem entra de achar os membros (negação de serviço, sem falsificação). | `runtime/servers.rs` | [Servidores](Servidores-e-Moderacao#criptografia-de-ponta-a-ponta-mls) |
 
 ### Corrigidos recentemente
-- ~~Assinatura do chat não verificada / personificação~~: agora `ChatMessage::verify` exige assinatura válida e que o autor seja quem publicou.
+- ~~Arquivos num tópico global~~: enxame de arquivos. A sala só recebe ofertas pequenas, e os pedaços vão direto entre dois pares, de quem tem para quem pediu.
+- ~~Welcome do MLS aceito de qualquer um~~: só do dono registrado na cadeia, conferindo credencial e chave de assinatura. Um grupo falso com o id público do servidor não atrai mais ninguém.
+- ~~Commit falso derrubando o grupo de todos~~: "fora de sincronia" só é considerado vindo do dono.
+- ~~Assinatura de chat ambígua (`"canal:texto:data"`)~~ e ~~assinaturas sobre JSON~~: bytes canônicos (postcard) com prefixo de domínio.
+- ~~Assinatura do chat não verificada / personificação~~: `ChatMessage::verify` exige assinatura válida e que o autor seja quem publicou.
 - ~~Gossipsub `Permissive`~~: agora `Strict`.
 - ~~Moderador revogado mantendo efeito com datas falsas~~: a cadeia ordena por posição, não por data.
-- ~~Nome de arquivo recebido sem sanitização~~: `sanitize_file_name` + `save_received_file` (sem sobrescrever, sempre dentro de `downloads/`) e limite de 512 MiB. O aceite automático do daemon continua, porque o daemon só existe para testes.
+- ~~Nome de arquivo recebido sem sanitização~~: nome seguro, sem sobrescrever, sempre dentro de `downloads/`.
 - ~~Tela do Lobby num tópico global~~: anúncio a cada 2 s e quadros num tópico por stream, só para quem assiste.
 - ~~Servidor fechado legível por quem está fora~~ e ~~banido continuando a falar na voz e na tela~~: conteúdo de servidor cifrado com MLS, e o banido é removido do grupo.
 
@@ -24,13 +28,12 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 
 | Problema | Página |
 |---|---|
-| Envio de arquivo bloqueia o loop principal (pausa de 20 ms por bloco dentro do loop). | [Arquivos](Transferencia-de-Arquivos#limitações-e-riscos) |
-| O cliente de tracker usa socket UDP bloqueante dentro de uma tarefa tokio (até 3 s por tracker). | [Descoberta](Descoberta-e-NAT#trackers-bittorrent-bep-15) |
+| Enxame: a oferta só chega a quem está na sala na hora; quem entra depois não vê o arquivo. | [Arquivos](Transferencia-de-Arquivos#limitações) |
+| Enxame: os arquivos param de ser compartilhados ao fechar o app e não voltam ao reabrir (só os downloads pela metade são retomados). | [Arquivos](Transferencia-de-Arquivos#limitações) |
+| Se um nó cai e volta **antes** de a conexão antiga expirar no outro lado, o gossipsub do outro lado não reenvia as inscrições na conexão nova (só faz isso na primeira conexão com um par). Até a conexão antiga expirar, mensagens de sala daquele par não chegam ao que voltou. Limitação do libp2p, encontrada no laboratório. | [Laboratório](Laboratorio-de-Testes#o-que-o-laboratório-já-encontrou) |
 | Áudio: o formato do dispositivo pode não ser mono 48 kHz; sem mixagem entre falantes; fila de reprodução O(n). | [Voz](Voz#limitações-conhecidas) |
-| JSON para dados binários: ~3,5x mais banda em vídeo, ~4x em arquivos. | [Rede](Rede#mensagens-de-aplicação) |
-| O tipo da mensagem é descoberto tentando desserializar em sequência; só o tópico de servidor é identificado pelo tópico. | [Arquitetura](Arquitetura#o-caminho-de-uma-mensagem-de-chat) |
 | Encoder por software limita 1080p a ~19 FPS e conteúdo pesado a ~10–15 FPS. | [Benchmarks](Benchmarks) |
-| Hole punching (DCUtR) ainda não validado entre duas redes reais. | [NAT](Descoberta-e-NAT#nat-autonat-relay-e-hole-punching) |
+| Hole punching validado no laboratório (NAT cone, via QUIC), mas ainda não entre duas redes domésticas reais. Por TCP não acontece (sem reuso de porta). | [NAT](Descoberta-e-NAT#nat-autonat-relay-e-hole-punching) |
 | Servidores: a cadeia de um servidor só chega se algum membro estiver online; a DHT acha membros, mas não guarda a cadeia. | [Servidores](Servidores-e-Moderacao#rede) |
 | Servidores: todos os membros que veem alguém entrar no tópico reenviam a cadeia (limitado a 1 vez a cada 2 s por servidor). Com muitos membros, isso gera tráfego repetido. | [Servidores](Servidores-e-Moderacao#rede) |
 | Servidores: se o dono ficar fora a janela de renovação inteira, todos os certificados expiram. É seguro, mas tira os moderadores. | [Servidores](Servidores-e-Moderacao#certificados-de-moderador) |
@@ -39,29 +42,34 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 
 | Problema | Página |
 |---|---|
-| O loop de eventos (~2400 linhas em `main.rs`) fica no CLI; a GUI futura teria que reimplementá-lo. `CoreCommand`/`CoreEvent` existem em `api.rs`, mas não são usados. | [Arquitetura](Arquitetura) |
-| As redes "NAT" do teste Docker não fazem NAT de verdade. | [Testes](Testes#e2e-com-docker) |
-| Assinaturas usam `serde_json` sobre structs Rust. Funciona entre nós desta implementação, mas outra implementação precisaria de uma forma canônica dos bytes. | [Servidores](Servidores-e-Moderacao) |
+| O loop do core não é `Send` (fluxos de áudio do sistema): roda na tarefa principal da interface ou numa `LocalSet`. | [Arquitetura](Arquitetura#a-api-do-core) |
+| O laboratório roda localmente; ainda não há CI. A imagem e os scripts já permitem rodar num runner com Docker. | [Laboratório](Laboratorio-de-Testes) |
 
 ## Roadmap
 
 **Concluído**
-- Fase 1: identidade, transportes, descoberta (mDNS, DHT, trackers), porta compartilhada, relay e AutoNAT
-- Fase 2: chat em canais com presença e assinatura verificada, TUI com menus/histórico/Tab, transferência de arquivos
-- Fase 3: voz com Opus, VAD e jitter buffer
-- Fase 4: compartilhamento de tela H.264 (~28 FPS em 720p), módulo de tela multiplataforma no core
-- Servidores: espaços (Lobby e servidores), cadeia de configuração assinada, certificados com níveis e renovação automática, bans com prazo, allow-list, convites
+- **Fase 1:** identidade, transportes, descoberta (mDNS, DHT, trackers), porta compartilhada, relay e AutoNAT.
+- **Fase 2:** chat em canais com presença e assinatura verificada; TUI com menus, histórico, Tab e cliques no cabeçalho.
+- **Fase 3:** voz com Opus, VAD e jitter buffer.
+- **Fase 4:** compartilhamento de tela H.264 (~28 FPS em 720p), módulo de tela multiplataforma no core.
+- **Servidores:** espaços (Lobby e servidores), cadeia de configuração assinada, certificados com níveis e renovação automática, bans com prazo, allow-list, convites, grupo cifrado MLS.
+- **Arquivos:** enxame com CID no formato do IPFS, pedaços direto entre pares, cifragem por pedaço em servidores, retomada, provedores na DHT.
+- **Core como biblioteca:** loop de eventos no core com `CoreCommand`/`CoreEvent` tipados. CLI e `anarchord-agent` são só interfaces.
+- **Formato binário:** envelope com o tipo no byte, postcard e assinaturas canônicas.
+- **Laboratório de testes distribuídos:** contêineres atrás de NATs reais, rede isolada com relay, raiz de DHT e tracker próprios.
 
 **Próximos passos sugeridos**
-1. Permitir que moderadores administrem o grupo MLS (admitir e remover sem o dono online), com os Commits ordenados pela cadeia.
-2. Indicar na TUI (🔐) quando o espaço atual está cifrado e a chave já chegou.
-3. Levar o loop de eventos para o core, atrás de `CoreCommand`/`CoreEvent`, deixando o CLI só como interface.
-4. Formato binário (bincode/CBOR) e canônico para mensagens e assinaturas, com o tipo definido pelo tópico.
-5. Transferência de arquivos por stream direto (request-response do libp2p), fora do loop principal.
-6. Encoder H.264 por hardware em cada plataforma, com openh264 como fallback.
-7. Chave raiz do servidor offline, que certifica uma chave de administração do dia a dia (o modelo de certificados já permite).
+1. **Chaves privadas protegidas no disco:** senha com Argon2, ou o chaveiro do sistema.
+2. **Enxame:**
+   - guardar as ofertas recentes da sala e reenviá-las a quem entra;
+   - voltar a compartilhar ao reabrir o app.
+3. **Moderadores administrando o grupo MLS:** admitir e remover sem o dono online, com os Commits ordenados pela cadeia.
+4. **Ícone 🔐 na TUI:** indicar quando o espaço atual está cifrado e a chave já chegou.
+5. **Encoder H.264 por hardware:** em cada plataforma, com openh264 como fallback.
+6. **Chave raiz do servidor offline:** ela certifica uma chave de administração do dia a dia (o modelo de certificados já permite).
+7. **Laboratório no CI:** GitHub Actions, com mais cenários (muitos nós, servidor com vários moderadores, quedas do relay).
 
 **Fase 5 (planejada)**
-- GUI desktop com Tauri usando o core
-- Histórico de mensagens offline (SQLite ou CRDT)
-- Apps mobile (a captura de tela já tem o caminho `external` para Android/iOS)
+- GUI desktop com Tauri usando o core.
+- Histórico de mensagens offline (SQLite ou CRDT).
+- Apps mobile (a captura de tela já tem o caminho `external` para Android/iOS).

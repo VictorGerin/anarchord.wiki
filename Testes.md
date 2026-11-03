@@ -5,11 +5,11 @@
 ## Como rodar
 
 ```bash
-# Suíte principal (unitários + integração com dois nós reais)
-cargo test --workspace --lib --bins --test two_nodes
+# Suíte principal: unitários, integração com nós reais e os dois cores conversando
+cargo test --workspace --lib --bins --test two_nodes --test runtime
 
-# Tudo, incluindo compilar os examples
-cargo test --workspace --lib --bins --examples --test two_nodes
+# Laboratório distribuído: nós em contêineres atrás de NATs reais (Docker)
+python lab/run.py
 
 # Benchmark de FPS do encoder (rodar em release; em debug tende a falhar por desempenho)
 cargo test --release -p p2p-core --test benchmark_video_fps
@@ -19,11 +19,20 @@ cargo test --release -p p2p-core --test benchmark_video_fps
 
 | Suíte | Onde | Testes | O que cobre |
 |---|---|---|---|
-| Unitários do core | `crates/p2p-core/src/**` | 81 | Identidade, chat assinado, tracker, bootstrap, DHT, relay, voz, arquivos, tela e **servidores** (cadeia, certificados, regras, persistência) |
-| Integração do core | `crates/p2p-core/tests/two_nodes.rs` | 6 | Dois nós reais em localhost, incluindo chat ligado ao autor e a cadeia de um servidor |
-| CLI e TUI | `crates/p2p-cli/src/**` | 48 | Comandos, presença e fluxo completo de servidor (com nós reais), barra de entrada, menus e interação da TUI |
+| Unitários do core | `crates/p2p-core/src/**` | 113 | Identidade, formato binário e assinaturas, chat, tracker, DHT, relay, voz, tela, **enxame de arquivos** (CID, manifesto, armazenamento, protocolo, motor com vários nós em memória), servidores, MLS, presença |
+| Integração do core | `crates/p2p-core/tests/two_nodes.rs` | 7 | Dois `P2PNode` reais em localhost: Identify, chat ligado ao autor, porta TCP/QUIC, cadeia de servidor e **arquivo pelo protocolo do enxame** |
+| Runtime do core | `crates/p2p-core/tests/runtime.rs` | 2 | Dois `Core` completos conversando só por `CoreCommand`/`CoreEvent`: ciclo de vida de um servidor (convite, chave do grupo, moderação, ban, histórico) e compartilhamento de arquivo |
+| CLI e TUI | `crates/p2p-cli/src/**` | 50 | Parser de comandos, texto dos eventos, barra de entrada, menus, cliques, e **`/share` e `/get` digitados na TUI** passando pela ponte e por dois cores reais |
 | Benchmark | `crates/p2p-core/tests/benchmark_video_fps.rs` | 1 | Encoder H.264 ≥ 30 FPS em 640×360 |
-| E2E Docker | `tests/run_docker_tests.py` | 4 verificações | 4 nós isolados em redes Docker |
+| Laboratório | `lab/` | 12 cenários | Nós em contêineres atrás de roteadores NAT reais, numa rede isolada ([página própria](Laboratorio-de-Testes)) |
+
+### Do mais rápido ao mais completo
+
+1. **Unitários**: lógica pura, em milissegundos. O motor do enxame, por exemplo, é testado com vários nós ligados em memória (troca de pedaços entre quem baixa, par que manda pedaço adulterado, retomada).
+2. **`two_nodes`**: dois nós libp2p reais em localhost, dirigidos diretamente.
+3. **`runtime`**: dois nós completos, controlados como uma interface faria: só comandos e eventos.
+4. **CLI**: o mesmo, mas a partir do texto digitado na TUI (`/share`, `/get`, `/files`, `/unshare`, `/reject`).
+5. **Laboratório**: vários nós, cada um atrás do seu NAT, com relay, tracker e DHT do próprio laboratório, rede ruim, quedas e reinícios.
 
 ### Integração com dois nós reais (`two_nodes.rs`)
 
@@ -38,9 +47,9 @@ Sobem dois `P2PNode` de verdade em `127.0.0.1` e conversam pela rede:
 
 Cada teste usa um tópico com nome aleatório, para não se misturar com nós Anarchord reais na rede local (o mDNS fica ligado).
 
-### Presença na sala (`presence.rs`)
+### Presença na sala
 
-Também com dois nós reais: verificam que um par conectado e inscrito no canal aparece como membro **sem ter mandado mensagem**, e que um par em outro canal não aparece. São os testes de regressão de um bug real em que Alice e Bob conectavam mas não apareciam um para o outro.
+Também com dois nós reais (`runtime/chat.rs`): verificam que um par conectado e inscrito no canal aparece como membro **sem ter mandado mensagem**, e que um par em outro canal não aparece. São os testes de regressão de um bug real em que Alice e Bob conectavam mas não apareciam um para o outro.
 
 ### TUI
 
@@ -73,7 +82,8 @@ Ver a lista em [Servidores e moderação](Servidores-e-Moderacao#testes). Destaq
 - **ação incluída na cadeia depois da revogação não tem efeito, mesmo com data falsa anterior**;
 - revogação desfaz as ações provisórias do moderador nos membros;
 - fork resolvido da mesma forma em todos os membros, qualquer que seja a ordem de chegada;
-- fluxo completo entre dois nós reais pela interface: convite, entrada, **chave do grupo recebida, mensagem cifrada entregue**, certificado, recusa por nível, revogação, ban de 1 h, **banido removido do grupo e sem acesso às mensagens seguintes**, e histórico idêntico nos dois.
+- fluxo completo entre dois cores reais (`tests/runtime.rs`): convite, entrada, **chave do grupo recebida, mensagem cifrada entregue**, certificado, recusa por nível, revogação, ban de 1 h, **banido removido do grupo e sem acesso às mensagens seguintes**, e histórico com tudo registrado;
+- o mesmo fluxo entre dois NATs no [laboratório](Laboratorio-de-Testes).
 
 ### Compartilhamento de tela
 
@@ -89,36 +99,15 @@ Ver a lista em [Servidores e moderação](Servidores-e-Moderacao#testes). Destaq
 | `screen::test_external_source_frames_are_downscaled_and_streamed` | Caminho de Android/iOS: frames entregues de fora são reduzidos e transmitidos |
 | `screen::test_restart_does_not_revive_previous_session` | Parar e reiniciar não ressuscita threads antigas |
 
-## E2E com Docker
+## Laboratório com Docker
 
-```bash
-python tests/run_docker_tests.py
-```
-
-Sobe 4 containers (`docker-compose.test.yml`), todos com `--no-auto-bootstrap` (sem internet, sem DHT pública):
-
-| Container | Papel | Rede |
-|---|---|---|
-| `anarchord_bootstrap` | Nó de encontro, porta 9000 | `public_wan` (172.28.0.10) |
-| `anarchord_alice` | Transmite áudio sintético e vídeo sintético | `nat_alice_lan` + `public_wan` |
-| `anarchord_bob` | Receptor | `nat_bob_lan` + `public_wan` |
-| `anarchord_carol` | Segundo receptor (3+ pares) | `nat_bob_lan` + `public_wan` |
-
-Depois de 28 s de convergência, o script lê os logs e verifica:
-1. **isolamento**: nenhum nó externo apareceu;
-2. **conectividade**: Alice, Bob e Carol se identificaram;
-3. **áudio**: Bob e Carol detectaram Alice falando;
-4. **vídeo**: Bob ou Carol receberam quadros H.264 com conteúdo.
-
-Sai com código **1** se algo falhar, então pode ser usado em CI.
-
-> As "redes NAT" do compose não fazem NAT de verdade: todos os containers também estão ligados direto na `public_wan`. O teste não exercita relay nem hole punching.
+Ver [Laboratório de testes distribuídos](Laboratorio-de-Testes): `python lab/run.py` sobe, para cada cenário, nós em contêineres atrás de roteadores NAT reais (cone ou simétrico), numa rede sem internet com relay, raiz da DHT e tracker próprios. Um orquestrador em Python controla cada nó pelo stdin/stdout e valida os eventos.
 
 ## Ferramentas de medição (examples)
 
 | Example | Comando | O que mede |
 |---|---|---|
-| `screen_profile` | `cargo run --release -p p2p-core --example screen_profile -- 1280 [motion]` | Cada etapa do pipeline de tela (captura, redução, YUV, encode, JSON, decode) |
+| `screen_profile` | `cargo run --release -p p2p-core --example screen_profile -- 1280 [motion]` | Cada etapa do pipeline de tela (captura, redução, YUV, encode, serialização, decode) |
 | `encoder_profile` | `cargo run --release -p p2p-core --example encoder_profile -- 1280 [noise]` | Configurações do encoder lado a lado, com rolagem simulada ou ruído |
 | `screen_capture_check` | `cargo run --release -p p2p-core --example screen_capture_check -- 720` | Pipeline real por 5 s: FPS, keyframes, tamanho médio |
 | `moving_window` | `cargo run --release -p p2p-cli --example moving_window -- 12 [noise]` | Abre uma janela animada em tela cheia, para medir a captura com movimento |

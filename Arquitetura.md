@@ -6,55 +6,71 @@
 
 ```mermaid
 flowchart TB
-    subgraph CLI["p2p-cli (interface)"]
-        TUI["ui.rs<br/>TUI Ratatui"]
-        MAIN["main.rs<br/>loop de eventos"]
-        PRES["presence.rs<br/>membros da sala"]
-        VIEW["screen_viewer.rs<br/>janela minifb"]
+    subgraph IFACE["Interfaces (usam o core como biblioteca)"]
+        CLI["p2p-cli<br/>TUI Ratatui + janela de vídeo"]
+        AGENT["p2p-agent<br/>anarchord-agent: JSON no stdin/stdout"]
+        GUI["GUI futura (Tauri), mobile"]
     end
-    subgraph CORE["p2p-core (lógica, multiplataforma)"]
-        ID["identity.rs"]
+    subgraph CORE["p2p-core (toda a lógica, multiplataforma)"]
+        RT["runtime/<br/>loop de eventos: rede · chat · voz · tela · servidores · arquivos"]
+        WIRE["wire.rs<br/>formato binário e assinaturas"]
         NODE["node.rs<br/>Swarm libp2p"]
-        TRK["tracker.rs"]
-        RELAY["relay.rs"]
+        COMM["community/<br/>cadeia · certificados · MLS"]
+        FILES["files/<br/>enxame de arquivos"]
+        SCREEN["screen/"]
         VOICE["voice.rs"]
-        SCREEN["screen/<br/>encoder · decoder · capture"]
-        FILES["file_transfer.rs"]
-        COMM["community/<br/>cadeia · certificados · espaços"]
+        ID["identity.rs"]
     end
-    TUI <-->|UiEvent / UiAction| MAIN
-    MAIN --> NODE
-    MAIN --> TRK
-    MAIN --> RELAY
-    MAIN --> VOICE
-    MAIN --> SCREEN
-    MAIN --> COMM
-    MAIN --> FILES
-    MAIN --> PRES
-    MAIN --> VIEW
-    VIEW --> SCREEN
+    CLI <-->|CoreCommand / CoreEvent| RT
+    AGENT <-->|CoreCommand / CoreEvent| RT
+    GUI -.-> RT
+    RT --> NODE
+    RT --> WIRE
+    RT --> COMM
+    RT --> FILES
+    RT --> SCREEN
+    RT --> VOICE
     NODE --> ID
 ```
 
-O princípio do projeto é **toda a lógica no `p2p-core`**, com o CLI sendo só uma interface. Uma GUI futura (Tauri) e apps mobile devem reaproveitar o core sem reimplementar nada.
+O princípio do projeto é **toda a lógica no `p2p-core`**. As interfaces só traduzem: o usuário (ou um programa) vira `CoreCommand`, e os `CoreEvent` viram tela ou texto. Uma GUI ou um app mobile usam o mesmo core sem reimplementar nada.
 
-Hoje esse princípio está cumprido em boa parte, mas não totalmente: o **loop de eventos** que liga a rede às funcionalidades (decidir o que fazer com cada mensagem recebida, transferir arquivos, repassar quadros de vídeo) ainda mora no `main.rs` do CLI. O `api.rs` do core já define `CoreCommand` e `CoreEvent` como a futura API de alto nível, mas eles ainda não são usados. Ver [Limitações e roadmap](Limitacoes-e-Roadmap).
+## A API do core
+
+```rust
+let (core, task) = Core::start(CoreConfig { identity, port, servers_dir, download_dir, ... })?;
+let (commands, mut events) = core.split();
+tokio::spawn(minha_interface(commands, events));   // manda comandos, recebe eventos
+task.run().await;                                    // o loop do nó
+```
+
+- **`CoreCommand`** ([`runtime/command.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/runtime/command.rs)): tudo o que uma interface pode pedir. Exemplos: `SendMessage`, `JoinChannel`, `JoinVoice`, `ToggleMute`, `StartScreenShare`, `WatchScreen`, `ShareFile`, `GetFile`, `Dial`, `Server(ServerCommand)`, `Shutdown`.
+- **`CoreEvent`** ([`runtime/event.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/runtime/event.rs)): tudo o que acontece, em enums tipados.
+  - Cada área tem o seu enum: `NetworkEvent`, `VoiceEvent`, `ScreenEvent`, `FileEvent`, `ServerNotice` e `ServerChange`.
+  - Os erros são `CoreError`.
+  - O estado vem em eventos próprios: `SpaceChanged`, `ChannelMembers`, `ChatMessage`, `ServersChanged`…
+  - **O core não produz texto para o usuário.** As frases (no CLI, em português) ficam na interface, em `p2p-cli/src/render.rs`.
+- **Serializáveis:** comandos e eventos implementam `serde`. É assim que o [`anarchord-agent`](CLI-e-TUI#anarchord-agent-nó-sem-interface) os expõe em JSON.
+- **O loop não é `Send`:** os fluxos de áudio do sistema ficam presos à thread. Por isso ele roda com `.await` na tarefa principal (ou numa `LocalSet`), e a interface em outra tarefa.
+- **Assistir tela:** `WatchScreen` leva o canal da janela de vídeo. Quando a janela fecha, o core sai da transmissão sozinho. Sem canal (controle remoto), o core só conta os quadros.
 
 ## p2p-core
 
 | Módulo | Linhas | Responsabilidade |
 |---|---|---|
-| `identity.rs` | 315 | Par de chaves Ed25519, perfil e persistência em JSON/PEM ([Identidade](Identidade)) |
-| `node.rs` | 252 | Monta o `Swarm` do libp2p, porta compartilhada TCP/QUIC, DHT, `agent_version` ([Rede](Rede)) |
-| `protocol/behaviour.rs` | 16 | `AppBehaviour`: a composição de behaviours do libp2p |
-| `bootstrap.rs` | 49 | Endereços de bootstrap da DHT Amino e lista de trackers |
-| `tracker.rs` | 185 | Cliente UDP de tracker BitTorrent (BEP 15) ([Descoberta](Descoberta-e-NAT#trackers-bittorrent-bep-15)) |
-| `relay.rs` | 196 | `RelayManager`: escolhe relays e controla reservas ([NAT](Descoberta-e-NAT#nat-autonat-relay-e-hole-punching)) |
+| `runtime/` | 2.430 | Loop de eventos e estado do nó, dividido por assunto: `network`, `chat`, `voice`, `screen`, `servers`, `files` |
+| `wire.rs` | 200 | Envelope binário das mensagens e bytes canônicos das assinaturas ([Rede](Rede#formato-das-mensagens)) |
+| `identity.rs` | 346 | Par de chaves Ed25519, perfil e persistência ([Identidade](Identidade)) |
+| `node.rs` | 345 | Monta o `Swarm` do libp2p: porta compartilhada TCP/QUIC, DHT, relay opcional, modo laboratório ([Rede](Rede)) |
+| `protocol/behaviour.rs` | 22 | `AppBehaviour`: a composição de behaviours do libp2p |
+| `bootstrap.rs` · `tracker.rs` | 234 | Bootstraps do IPFS e trackers públicos embutidos; cliente de tracker UDP ([Descoberta](Descoberta-e-NAT)) |
+| `relay.rs` | 208 | `RelayManager`: escolhe relays e controla reservas ([NAT](Descoberta-e-NAT#nat-autonat-relay-e-hole-punching)) |
 | `voice.rs` | 606 | `VoicePacket`, Opus, VAD, `JitterBuffer`, `VoiceEngine` (cpal) ([Voz](Voz)) |
-| `screen/` | 900 | Compartilhamento de tela, separado por plataforma ([Tela](Compartilhamento-de-Tela)) |
-| `file_transfer.rs` | 205 | Mensagens e montagem de arquivos em blocos ([Arquivos](Transferencia-de-Arquivos)) |
-| `community/` | 1954 | Espaços (Lobby e servidores), cadeia de configuração, certificados de moderador, registro de servidores ([Servidores](Servidores-e-Moderacao)) |
-| `api.rs` | 140 | `ChatMessage` assinada e verificada, conversão pubkey ↔ PeerId, `CoreCommand`, `CoreEvent` |
+| `screen/` | 943 | Compartilhamento de tela, separado por plataforma ([Tela](Compartilhamento-de-Tela)) |
+| `files/` | 2.098 | Enxame de arquivos: CID, manifesto, armazenamento, protocolo, motor ([Arquivos](Transferencia-de-Arquivos)) |
+| `file_transfer.rs` | 118 | Nome seguro e destino sem sobrescrever para arquivos recebidos |
+| `community/` | 2.615 | Espaços, cadeia de configuração, certificados de moderador, grupo MLS ([Servidores](Servidores-e-Moderacao)) |
+| `api.rs` | 115 | `ChatMessage` assinada e verificada, conversão pubkey ↔ PeerId |
 
 ### Divisão por plataforma
 
@@ -69,53 +85,51 @@ screen/capture/
 └── external.rs   frames entregues pelo app (Android/iOS) ← compila em todas
 ```
 
-O `xcap` está declarado só para `windows`, `linux` e `macos` no `Cargo.toml`. Em Android/iOS, `list_screens()` devolve vazio e o app hospedeiro entrega os frames por `ExternalFrameSender`.
+## Interfaces
 
-## p2p-cli
-
-| Arquivo | Linhas | Responsabilidade |
+| Crate | Arquivo | Responsabilidade |
 |---|---|---|
-| `main.rs` | 2453 | Argumentos, inicialização, **loop de eventos principal**, comandos do usuário e de servidor |
-| `ui/` | 1864 | TUI Ratatui: tela (`mod.rs`), barra de entrada com histórico e Tab (`editor.rs`), menus (`menu.rs`) |
-| `spaces.rs` | 218 | Parser dos comandos `/server` e troca do canal ativo |
-| `presence.rs` | 137 | Cálculo de membros da sala |
-| `screen_viewer.rs` | 129 | Janela minifb que exibe a tela de outro par |
+| `p2p-cli` | `main.rs` (631) | Argumentos, ponte TUI ↔ core (`bridge`), texto digitado → `CoreCommand` (`parse_user_input`) |
+| | `render.rs` (419) | Texto em português de cada `CoreEvent` |
+| | `ui/` (2.050) | TUI Ratatui: tela, barra de entrada com histórico e Tab, menus |
+| | `spaces.rs` (120) | Parser dos comandos `/server ...` |
+| | `screen_viewer.rs` (129) | Janela minifb que decodifica (com o `ScreenDecoder` do core) e exibe a tela de outro par |
+| `p2p-agent` | `main.rs` (174) | Nó sem interface: `CoreCommand` em JSON no stdin, `CoreEvent` em JSON no stdout ([laboratório](Laboratorio-de-Testes), bots) |
 
 ## Threads e tarefas em execução
 
-Um nó rodando tem várias linhas de execução em paralelo:
-
 | Execução | Tipo | O que faz |
 |---|---|---|
-| Loop principal (`main.rs`) | tarefa tokio | `tokio::select!` sobre eventos do Swarm, ações da TUI, áudio a publicar, quadros de vídeo a publicar, timers |
-| TUI (`ui.rs`) | tarefa tokio | Desenha a tela a cada evento e lê teclado/mouse a cada 50 ms |
-| Trackers | tarefa tokio | Anuncia e consulta os trackers a cada 10 s |
+| Loop do core (`runtime`) | tarefa principal | `tokio::select!` sobre comandos da interface, eventos do Swarm, áudio e quadros a publicar, manifestos prontos e timers |
+| Interface | tarefa tokio | TUI (desenha e lê teclado/mouse) ou o agente (stdin/stdout) |
+| Trackers | thread de bloqueio | Anuncia e consulta os trackers configurados a cada 10 s |
+| Manifesto de arquivo | thread de bloqueio | Lê o arquivo e calcula os CIDs dos pedaços ao compartilhar |
 | Captura de microfone | thread do cpal + thread de codificação | Frames de 20 ms → VAD → Opus |
 | Reprodução de áudio | thread do cpal | Toca as amostras recebidas |
-| Sintetizador (`--synth-audio`) | thread | Gera melodia e codifica em Opus a cada 20 ms |
+| Sintetizador (agente `--synth-audio`) | thread | Gera melodia e codifica em Opus a cada 20 ms |
 | Captura de tela | 2 threads | Captura (fonte da plataforma) e codificação H.264 |
-| Viewer de tela | thread | Decodifica e desenha a janela minifb |
+| Viewer de tela (CLI) | thread | Decodifica e desenha a janela minifb |
 
-A comunicação entre elas usa canais (`tokio::sync::mpsc` e `std::sync::mpsc`). O Swarm do libp2p só é tocado pelo loop principal.
+O Swarm do libp2p só é tocado pelo loop do core. O resto conversa por canais (`tokio::sync::mpsc` e `std::sync::mpsc`).
 
 ## O caminho de uma mensagem de chat
 
 ```mermaid
 sequenceDiagram
-    participant U as Usuário (Alice)
-    participant T as TUI
-    participant M as Loop principal
+    participant U as Alice
+    participant T as TUI (Alice)
+    participant C as Core (Alice)
     participant G as Gossipsub
-    participant MB as Loop principal (Bob)
+    participant CB as Core (Bob)
     participant TB as TUI (Bob)
     U->>T: digita "olá" + Enter
-    T->>M: UiAction::SendMessage("olá")
-    M->>M: parse_user_input → SendTextMessage
-    M->>M: monta ChatMessage e assina
-    M->>G: publish(p2p-anarchord/channel/geral, JSON)
-    G-->>MB: Event::Message
-    MB->>MB: tenta desserializar (Chat → Voz → Arquivo → Tela)
-    MB->>TB: UiEvent::ChatMessage
+    T->>C: CoreCommand::SendMessage("olá")
+    C->>C: ChatMessage assinada (bytes canônicos)
+    C->>G: publish(p2p-anarchord/channel/geral, [versão][Chat][postcard])
+    G-->>CB: Event::Message
+    CB->>CB: wire::decode → Incoming::Chat → verifica assinatura e autor
+    CB->>TB: CoreEvent::ChatMessage
+    TB->>TB: render / mostra no chat
 ```
 
-Todas as mensagens de aplicação trafegam como **JSON** pelo Gossipsub. O receptor descobre o tipo tentando desserializar em sequência: `ChatMessage`, `VoicePacket`, `FileTransferMessage` e `ScreenPacket`. Ver [Rede e protocolos](Rede#mensagens-de-aplicação).
+O tipo da mensagem vem no envelope ([formato das mensagens](Rede#formato-das-mensagens)). Em servidores, o conteúdo vai cifrado com MLS antes de publicar e é decifrado antes de decodificar.
