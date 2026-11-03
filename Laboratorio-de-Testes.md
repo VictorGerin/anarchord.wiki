@@ -74,11 +74,11 @@ Os cenários ficam em [`lab/scenarios.py`](https://github.com/VictorGerin/anarch
 @scenario("Enxame: quem baixou distribui depois que o publicador sai")
 async def file_swarm(lab):
     alice, bob, carol = (lab.peer(n, lab.nat(n)) for n in ("alice", "bob", "carol"))
-    lab.relay()                                  # declara o relay/bootstrap
+    lab.relay()                                  # declara o relay
     await lab.up()                               # sobe contêineres, confere isolamento
-    await lab.start_relay()
+    relay = await lab.start_relay()
     for node in (alice, bob, carol):
-        await node.start()
+        await node.start(*relay.bootstrap_args)  # --bootstrap <relay TCP> --bootstrap <relay QUIC>
     await lab.connect(bob, alice)                # pelo relay; espera os dois se identificarem
     await lab.join_room("arquivos", alice, bob, carol)   # barreira: todos se veem na sala
 
@@ -99,11 +99,24 @@ async def file_swarm(lab):
 | `lab.peer(nome, nat, netem=None)` · `lab.public(nome)` | Declara um nó atrás do NAT · na WAN |
 | `lab.relay()` · `lab.root()` · `lab.tracker()` | Declara o relay, o nó raiz da DHT ou o tracker (este devolve `host:porta`) |
 | `await lab.up()` | Gera o compose, sobe tudo, espera a rede ficar pronta e confere o isolamento |
-| `await lab.start_relay()` / `start_root()` | Inicia o nó e passa a usá-lo como `--bootstrap` (TCP e QUIC) dos próximos |
-| `await node.start(*flags)` | Inicia o agente (`--lab --isolated --no-mdns` + bootstrap + flags do cenário) |
+| `relay = await lab.start_relay()` · `root = await lab.start_root()` | Inicia o relay (`--relay-server`) ou o nó raiz da DHT e devolve o nó |
+| `node.bootstrap_args` | `["--bootstrap", <TCP>, "--bootstrap", <QUIC>]` desse nó, para passar a outro no `start` |
+| `await node.start(*flags)` | Inicia o agente com os argumentos fixos (`BASE_ARGS`: `--lab --isolated --no-mdns --port 4001`) mais as flags do cenário |
 | `node.send(comando)` · `node.server(comando)` | Manda um `CoreCommand` · um `ServerCommand` |
 | `await node.wait("File.Completed", where=..., timeout=..., since=...)` | Espera um evento; falha com `StepFailed` se não vier |
 | `node.mark()` · `since=` | Considera só eventos depois de um ponto |
+
+**Argumentos sempre explícitos.** Fora os fixos de `BASE_ARGS`, tudo o que um nó recebe está no `start` do cenário, inclusive como ele acha os outros:
+
+| No cenário | Descoberta |
+|---|---|
+| `start(*relay.bootstrap_args)` | DHT, com o relay como bootstrap |
+| `start(*root.bootstrap_args)` | DHT, com o nó raiz como bootstrap |
+| `start("--tracker", tracker)` | Só o tracker do laboratório |
+| `start("--no-discovery", "--connect", alice.address)` | Só discagem direta |
+| `start()` | Nada: o nó fica sozinho |
+
+O comando completo de cada nó aparece no `events.log` do cenário, na linha `▶ anarchord-agent ...`.
 | `await node.expect_none(...)` | Garante que um evento **não** chegou |
 | `await node.kill()` · `await node.stop()` | Queda (`kill -9`) · encerramento normal |
 | `await node.sh(cmd)` · `make_file` · `sha256` | Comandos no contêiner |
