@@ -67,7 +67,29 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 4. **Ícone 🔐 na TUI:** indicar quando o espaço atual está cifrado e a chave já chegou.
 5. **Encoder H.264 por hardware:** em cada plataforma, com openh264 como fallback.
 6. **Chave raiz do servidor offline:** ela certifica uma chave de administração do dia a dia (o modelo de certificados já permite).
-7. **Laboratório no CI:** GitHub Actions, com mais cenários (muitos nós, servidor com vários moderadores, quedas do relay).
+7. **Laboratório no CI:** GitHub Actions.
+8. **Novos cenários do [laboratório](Laboratorio-de-Testes)** (ordem sugerida: relay cai no meio → cone × simétrico → reconexão rápida e oferta para quem entra depois → muitos nós):
+   - **Limitações conhecidas** (o cenário documenta o comportamento atual e acusa quando mudar):
+     - *Reconexão rápida:* o nó cai e volta antes de o outro lado perceber; medir quanto tempo as mensagens de sala ficam sem chegar. Base para corrigir (ex.: reinscrever no tópico ao ver par novo).
+     - *Oferta para quem entra depois:* Bob entra na sala depois do `/share` da Alice. Falha até o reenvio de ofertas existir.
+     - *Servidor sem o dono:* membros online, dono fora, alguém novo entra com convite. Mostra até onde o servidor funciona sem o dono (o MLS deve travar a entrada).
+   - **Falhas de infraestrutura:**
+     - *Relay cai no meio* de uma transferência atrás de NAT simétrico; volta (ou um segundo relay assume) e o arquivo termina.
+     - *Redundância:* dois relays e dois nós raiz, um deles fora desde o início.
+     - *NAT muda de IP/porta* no meio da sessão (roteador reinicia, celular troca de rede).
+     - *Partição:* LANs separadas por um tempo e reunidas; chat e enxame devem voltar sozinhos.
+   - **Combinações de NAT:**
+     - *Cone × simétrico:* hole punching ou relay, os dois resultados são aceitos.
+     - *NAT duplo (CGNAT):* LAN atrás de dois roteadores (exige um nível a mais de rede no lab).
+     - *Mesma LAN atrás do mesmo NAT:* conexão direta pela LAN, sem relay (hairpin).
+   - **Escala e carga:**
+     - *Muitos nós:* 15–20 agentes em 4–5 LANs no mesmo chat e baixando o mesmo arquivo. Mede propagação do gossipsub, reenvio repetido da cadeia do servidor e se o publicador manda bem menos que N cópias.
+     - *Arquivo grande* (~500 MB–1 GB) pelo relay: limites do circuito e uso de memória.
+     - *Voz com 4 falando ao mesmo tempo*, com perda.
+   - **Adversários** (exigem um modo de teste no agente com comandos de mau comportamento, atrás de uma feature de compilação):
+     - *Semeador malicioso:* pedaços corrompidos; confere as 3 faltas e o desvio para outros pares.
+     - *Banido tentando voltar:* mesmo nick, identidade nova sem convite, convite antigo.
+     - *Sybil na DHT:* muitos PeerIds falsos na chave do servidor; quem entra ainda acha os membros reais?
 
 **Fase 5 (planejada)**
 - GUI desktop com Tauri usando o core.
