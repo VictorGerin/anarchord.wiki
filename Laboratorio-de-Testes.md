@@ -139,7 +139,7 @@ Os eventos chegam no formato padrão do serde: `{"File": {"Completed": {...}}}`.
       · chat funciona pela conexão
    ✅ 47.3 s
 ...
-12/12 cenários passaram
+13/13 cenários passaram
 ```
 
 - Cada passo que não acontece no tempo vira `StepFailed`, com o nó e o que se esperava.
@@ -163,6 +163,7 @@ Os eventos chegam no formato padrão do serde: `{"File": {"Completed": {...}}}`.
 | `connect_from_behind_nat` | `--connect` de dentro de um NAT para um nó público, e chat pela conexão de saída |
 | `tracker_bootstrap` | Descoberta **só pelo tracker** do laboratório (sem DHT, sem mDNS) |
 | `dht_root_bootstrap` | Descoberta **só pela DHT** de um nó raiz (sem tracker, sem mDNS) |
+| `peer_exchange` | **Troca de pares**: Bob e Carol, atrás de NATs diferentes, só conhecem Alice (relay público, sem DHT nem tracker). Alice indica o circuito de cada um ao outro, eles conectam e o DCUtR faz o hole punching |
 
 A bateria completa leva cerca de 10 minutos, mais a compilação.
 

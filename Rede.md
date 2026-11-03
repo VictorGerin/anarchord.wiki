@@ -72,6 +72,7 @@ Configuração em `node.rs`:
 | `p2p-anarchord/server/<id>/channel/<canal>` | `ChatMessage` | Quem está no canal do servidor |
 | `p2p-anarchord/server/<id>/voice/<sala>` | `VoicePacket` | Quem está na sala de voz do servidor |
 | `p2p-anarchord/screens` | `ScreenAnnounce` (a cada 2 s) | Todos no Lobby |
+| `p2p-anarchord/peers/v1` | `PeerList` (troca de pares) | Todos |
 | `p2p-anarchord/screens/<stream>` | `ScreenPacket` | Quem assiste aquela stream |
 | `p2p-anarchord/server/<id>/screens` e `.../screens/<stream>` | Anúncio e quadros, cifrados com MLS | Membros / quem assiste |
 
@@ -98,6 +99,7 @@ Toda mensagem publicada num tópico vai num envelope binário ([`wire.rs`](https
 | 4 | `ScreenPacket` (quadro de vídeo) ([Tela](Compartilhamento-de-Tela)) |
 | 5 | `ScreenAnnounce` |
 | 6 | `ServerMessage` (só no tópico de controle de servidor) ([Servidores](Servidores-e-Moderacao)) |
+| 7 | `PeerList` (troca de pares) ([Descoberta](Descoberta-e-NAT#troca-de-pares)) |
 
 - **O tipo vem no byte:** o receptor não precisa adivinhar. Versão diferente, tipo desconhecido ou corpo ilegível: a mensagem é descartada.
 - **[postcard](https://postcard.jamesmunns.com/)** é compacto e determinístico, e tem a especificação do formato publicada. Bytes (áudio, vídeo, assinaturas, dados MLS) viajam como bytes: um quadro de 20 KB ocupa ~20 KB, contra mais de 3x em JSON.

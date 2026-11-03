@@ -51,5 +51,5 @@ O projeto é um workspace Rust com três crates:
 | Criptografia de ponta a ponta nos servidores (MLS): chat, voz e tela; ban remove do grupo | ✅ Funciona; entrar e remover dependem do dono online |
 | TUI com menus (F1), menus de contexto, histórico e Tab | ✅ Funciona |
 | Core como biblioteca (`CoreCommand`/`CoreEvent`) e formato binário | ✅ Funciona |
-| Laboratório de testes distribuídos (12 cenários) | ✅ Funciona |
+| Laboratório de testes distribuídos (13 cenários) | ✅ Funciona |
 | GUI desktop (Tauri) e mobile | ⏳ Planejado |

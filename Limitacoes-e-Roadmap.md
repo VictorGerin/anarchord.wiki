@@ -31,6 +31,7 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 | Enxame: a oferta só chega a quem está na sala na hora; quem entra depois não vê o arquivo. | [Arquivos](Transferencia-de-Arquivos#limitações) |
 | Enxame: os arquivos param de ser compartilhados ao fechar o app e não voltam ao reabrir (só os downloads pela metade são retomados). | [Arquivos](Transferencia-de-Arquivos#limitações) |
 | Se um nó cai e volta **antes** de a conexão antiga expirar no outro lado, o gossipsub do outro lado não reenvia as inscrições na conexão nova (só faz isso na primeira conexão com um par). Até a conexão antiga expirar, mensagens de sala daquele par não chegam ao que voltou. Limitação do libp2p, encontrada no laboratório. | [Laboratório](Laboratorio-de-Testes#o-que-o-laboratório-já-encontrou) |
+| Troca de pares num tópico global: cada anúncio chega a todos os nós. Serve bem a uma rede pequena; com milhares de nós, o ideal é trocar só com os vizinhos diretos (request-response) ou ter uma DHT própria. | [Descoberta](Descoberta-e-NAT#troca-de-pares) |
 | Áudio: o formato do dispositivo pode não ser mono 48 kHz; sem mixagem entre falantes; fila de reprodução O(n). | [Voz](Voz#limitações-conhecidas) |
 | Encoder por software limita 1080p a ~19 FPS e conteúdo pesado a ~10–15 FPS. | [Benchmarks](Benchmarks) |
 | Hole punching validado no laboratório (NAT cone, via QUIC), mas ainda não entre duas redes domésticas reais. Por TCP não acontece (sem reuso de porta). | [NAT](Descoberta-e-NAT#nat-autonat-relay-e-hole-punching) |
@@ -57,6 +58,7 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 - **Core como biblioteca:** loop de eventos no core com `CoreCommand`/`CoreEvent` tipados. CLI e `anarchord-agent` são só interfaces.
 - **Formato binário:** envelope com o tipo no byte, postcard e assinaturas canônicas.
 - **Laboratório de testes distribuídos:** contêineres atrás de NATs reais, rede isolada com relay, raiz de DHT e tracker próprios.
+- **Descoberta econômica:** buscas na DHT com intervalo adaptativo (30 s até 10 min), servidores com membro online buscados raramente, troca de pares entre nós Anarchord.
 
 **Próximos passos sugeridos**
 1. **Chaves privadas protegidas no disco:** senha com Argon2, ou o chaveiro do sistema.
@@ -68,7 +70,8 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 5. **Encoder H.264 por hardware:** em cada plataforma, com openh264 como fallback.
 6. **Chave raiz do servidor offline:** ela certifica uma chave de administração do dia a dia (o modelo de certificados já permite).
 7. **Laboratório no CI:** GitHub Actions.
-8. **Novos cenários do [laboratório](Laboratorio-de-Testes)** (ordem sugerida: relay cai no meio → cone × simétrico → reconexão rápida e oferta para quem entra depois → muitos nós):
+8. **DHT própria do Anarchord:** Kademlia com nome de protocolo próprio, só com nós Anarchord. Bem menos conexões que a Amino; exige nós raiz da comunidade enquanto a rede for pequena.
+9. **Novos cenários do [laboratório](Laboratorio-de-Testes)** (ordem sugerida: relay cai no meio → cone × simétrico → reconexão rápida e oferta para quem entra depois → muitos nós):
    - **Limitações conhecidas** (o cenário documenta o comportamento atual e acusa quando mudar):
      - *Reconexão rápida:* o nó cai e volta antes de o outro lado perceber; medir quanto tempo as mensagens de sala ficam sem chegar. Base para corrigir (ex.: reinscrever no tópico ao ver par novo).
      - *Oferta para quem entra depois:* Bob entra na sala depois do `/share` da Alice. Falha até o reenvio de ofertas existir.

@@ -1,14 +1,15 @@
 # Descoberta de pares e NAT
 
-[← Home](Home) · Código: [`node.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/node.rs), [`tracker.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/tracker.rs), [`relay.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/relay.rs), [`bootstrap.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/bootstrap.rs)
+[← Home](Home) · Código: [`node.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/node.rs), [`tracker.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/tracker.rs), [`relay.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/relay.rs), [`bootstrap.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/bootstrap.rs), [`runtime/discovery.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/runtime/discovery.rs)
 
-Sem servidor central, um nó precisa descobrir sozinho onde estão os outros. O Anarchord usa quatro mecanismos ao mesmo tempo:
+Sem servidor central, um nó precisa descobrir sozinho onde estão os outros. O Anarchord usa cinco mecanismos ao mesmo tempo:
 
 | Mecanismo | Alcance | Configuração |
 |---|---|---|
 | [mDNS](#mdns) | Rede local | Ligado por padrão (`mdns`) |
 | [DHT Kademlia](#dht-amino-do-ipfs) | Internet | Bootstrap: nós do IPFS embutidos e/ou `bootstrap` informados |
 | [Trackers BitTorrent](#trackers-bittorrent-bep-15) | Internet | Trackers públicos embutidos e/ou `trackers` informados |
+| [Troca de pares](#troca-de-pares) | Pares dos pares | Sempre |
 | `--connect <multiaddr>` | Endereço específico | Sempre |
 
 ### Bootstrap configurável e redes isoladas
@@ -48,7 +49,19 @@ O nó entra na DHT pública do IPFS (a "Amino") e a usa como uma lista telefôni
 1. **Bootstrap** (`P2PNode::bootstrap_dht`): registra no Kademlia os nós de bootstrap de `bootstrap.rs` (endereços `/dnsaddr/bootstrap.libp2p.io/...` e um IP fixo) e chama `bootstrap()`. O Kademlia também refaz o bootstrap periodicamente sozinho.
 2. **Tabela de roteamento**: quando o Identify de um par informa que ele fala `/ipfs/kad/1.0.0`, os endereços dele entram na tabela.
 3. **Anúncio** (`dht_start_providing`): o nó publica um *provider record* para a chave de descoberta. Isso acontece sempre que um **endereço externo é confirmado** (pelo AutoNAT ou por uma reserva de relay aceita), porque o registro carrega os endereços externos do nó. Sem endereço externo, o registro seria inútil.
-4. **Busca** (`dht_find_peers`): a cada **30 s**, o nó pede os provedores da chave. Cada provedor encontrado (exceto ele mesmo) é discado pelo PeerId. Os endereços do provedor ficam disponíveis ao Kademlia enquanto a consulta está ativa.
+4. **Busca** (`dht_find_peers`): o nó pede os provedores da chave, com o [intervalo adaptativo](#intervalo-adaptativo-das-buscas). Cada provedor encontrado (exceto ele mesmo) é discado pelo PeerId. Os endereços do provedor ficam disponíveis ao Kademlia enquanto a consulta está ativa.
+
+### Intervalo adaptativo das buscas
+
+Cada busca na Amino abre conexões com dezenas de nós do IPFS. Buscar a cada 30 s para sempre, mesmo já conectado a todos, era desperdício. Agora cada busca (a chave do Anarchord e a de cada servidor) tem o seu intervalo (`DhtSchedule`):
+
+| Situação | Intervalo |
+|---|---|
+| **Não resolvida**: nenhum par Anarchord conectado (chave global), ou nenhum membro do servidor online no tópico de controle | Base: **30 s** |
+| **Resolvida** | Dobra a cada busca: 60 s, 120 s, 240 s… até **10 min** |
+| Deixou de estar resolvida (o par caiu) | Busca **na hora** e volta ao intervalo base |
+
+Uma busca resolvida continua a cada 10 min: é o que junta dois grupos de membros de um servidor que estão online sem se conhecer. No laboratório (`lab`), os intervalos são 5 s e 60 s.
 
 ### A chave de descoberta
 
@@ -62,7 +75,20 @@ dht_discovery_key() = [0x12, 0x20] ++ SHA-256("global-anarchord-discovery")
 
 Com a DHT ativa, o nó se conecta a **centenas de nós do IPFS** (667 em 90 s numa medição). Por isso:
 - conexões e desconexões genéricas vão para o log de debug, não para a TUI;
+- o evento `Network.Connected` (a linha "Conectado a …" da aba Sistema) só aparece para pares **Anarchord identificados**;
 - o comando `/peers` mostra os pares Anarchord separados do total de conexões.
+
+## Troca de pares
+
+Todo nó se inscreve no tópico `p2p-anarchord/peers/v1`. Nele, cada nó conta aos outros quais pares Anarchord conhece e como alcançá-los (`PeerList`). Assim, a DHT e os trackers viram só o **primeiro contato**: conectado a um par, o nó conhece os pares dele.
+
+- **Quando publica:** logo depois de identificar um par novo (no máximo um anúncio a cada 10 s) e a cada 2 min.
+- **O que publica:** até 20 pares, cada um com até 6 endereços, tirados do Identify do próprio par. Só vão endereços alcançáveis de fora (IP público ou DNS, TCP ou QUIC) e **circuitos de relay**. Endereços de LAN e loopback não vão (no laboratório, IP privado vale).
+- **Circuitos:** o Identify reenvia os endereços quando eles mudam (`push_listen_addr_updates`). Quando um nó atrás de NAT consegue a reserva no relay, os pares dele ficam sabendo do circuito e o repassam. Quem recebe disca pelo circuito, e o DCUtR pode promover a conexão para direta.
+- **Ao receber:** disca os pares que ainda não conhece, até ter 50 pares Anarchord. São só dicas: o Identify confirma quem é quem. Um par que não atendeu só é rediscado depois de 5 min, ou na hora se os endereços indicados mudarem.
+- **Evento:** `Network.PeerExchange { from, dialed }`, na TUI "🤝 N par(es) novo(s) indicados por …".
+
+O cenário `peer_exchange` do [laboratório](Laboratorio-de-Testes) prova isso sem DHT, tracker nem mDNS. Bob e Carol, atrás de NATs diferentes, só conhecem Alice. Alice os apresenta, eles se conectam pelo circuito e o hole punching torna a conexão direta.
 
 ## Trackers BitTorrent (BEP 15)
 

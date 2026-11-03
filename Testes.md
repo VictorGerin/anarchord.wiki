@@ -24,7 +24,7 @@ cargo test --release -p p2p-core --test benchmark_video_fps
 | Runtime do core | `crates/p2p-core/tests/runtime.rs` | 2 | Dois `Core` completos conversando só por `CoreCommand`/`CoreEvent`: ciclo de vida de um servidor (convite, chave do grupo, moderação, ban, histórico) e compartilhamento de arquivo |
 | CLI e TUI | `crates/p2p-cli/src/**` | 50 | Parser de comandos, texto dos eventos, barra de entrada, menus, cliques, e **`/share` e `/get` digitados na TUI** passando pela ponte e por dois cores reais |
 | Benchmark | `crates/p2p-core/tests/benchmark_video_fps.rs` | 1 | Encoder H.264 ≥ 30 FPS em 640×360 |
-| Laboratório | `lab/` | 12 cenários | Nós em contêineres atrás de roteadores NAT reais, numa rede isolada ([página própria](Laboratorio-de-Testes)) |
+| Laboratório | `lab/` | 13 cenários | Nós em contêineres atrás de roteadores NAT reais, numa rede isolada ([página própria](Laboratorio-de-Testes)) |
 
 ### Do mais rápido ao mais completo
 
