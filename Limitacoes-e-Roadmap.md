@@ -4,14 +4,14 @@
 
 Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item aponta para a página com o contexto.
 
-> **Acompanhamento nas [issues do GitHub](https://github.com/VictorGerin/anarchord/issues).** Cada problema e cada item do roadmap tem uma issue com proposta e **critério de aceite**. Filtros: [segurança](https://github.com/VictorGerin/anarchord/issues?q=is%3Aopen+label%3Aarea%3Aseguranca) · [rede](https://github.com/VictorGerin/anarchord/issues?q=is%3Aopen+label%3Aarea%3Arede) · [servidores](https://github.com/VictorGerin/anarchord/issues?q=is%3Aopen+label%3Aarea%3Aservidores) · [enxame](https://github.com/VictorGerin/anarchord/issues?q=is%3Aopen+label%3Aarea%3Aenxame) · [laboratório](https://github.com/VictorGerin/anarchord/issues?q=is%3Aopen+label%3Aarea%3Alab) · [limitações conhecidas](https://github.com/VictorGerin/anarchord/issues?q=is%3Aopen+label%3Alimitacao) · [prioridade alta](https://github.com/VictorGerin/anarchord/issues?q=is%3Aopen+label%3Aprioridade%3Aalta). Um commit que resolve uma issue a fecha com `fixes #N`.
+> **Acompanhamento nas [issues do GitHub](https://github.com/VictorGerin/anarchord/issues).** Cada problema e cada item do roadmap tem uma issue com proposta e **critério de aceite**. Filtros: [segurança](https://github.com/VictorGerin/anarchord/issues?q=is%3Aopen+label%3Aarea%3Aseguranca) · [rede](https://github.com/VictorGerin/anarchord/issues?q=is%3Aopen+label%3Aarea%3Arede) · [servidores](https://github.com/VictorGerin/anarchord/issues?q=is%3Aopen+label%3Aarea%3Aservidores) · [enxame](https://github.com/VictorGerin/anarchord/issues?q=is%3Aopen+label%3Aarea%3Aenxame) · [laboratório](https://github.com/VictorGerin/anarchord/issues?q=is%3Aopen+label%3Aarea%3Alab) · [limitações conhecidas](https://github.com/VictorGerin/anarchord/issues?q=is%3Aopen+label%3Alimitacao) · [prioridade alta](https://github.com/VictorGerin/anarchord/issues?q=is%3Aopen+label%3Aprioridade%3Aalta). Um commit que resolve uma issue a fecha com `fixes #N`. Marcos em [milestones](https://github.com/VictorGerin/anarchord/milestones); princípios em [Princípios e modelo de ameaças](Principios-e-Modelo-de-Ameacas).
 
 ## 🔴 Segurança
 
 | Problema | Onde | Página |
 |---|---|---|
-| Chaves privadas (identidade e chave do servidor) em texto puro no disco. Quem copia a chave do servidor vira o dono. [#1](https://github.com/VictorGerin/anarchord/issues/1) | `identity.rs`, `community/` | [Identidade](Identidade#arquivo-de-identidade) |
-| Entrar e ser removido do grupo cifrado de um servidor depende do dono online. Até a remoção, o banido é só ignorado (ainda decifra). [#2](https://github.com/VictorGerin/anarchord/issues/2) | `community/e2ee.rs` | [Servidores](Servidores-e-Moderacao#criptografia-de-ponta-a-ponta-mls) |
+| Chaves privadas (identidade e chave do servidor) em texto puro no disco. Quem copia a chave do servidor vira o dono. [#45](https://github.com/VictorGerin/anarchord/issues/45) | `identity.rs`, `community/` | [Identidade](Identidade#arquivo-de-identidade) |
+| Entrar e ser removido do grupo cifrado de um servidor depende do dono online. Até a remoção, o banido é só ignorado (ainda decifra). [#42](https://github.com/VictorGerin/anarchord/issues/42) | `community/e2ee.rs` | [Servidores](Servidores-e-Moderacao#criptografia-de-ponta-a-ponta-mls) |
 | Ataque Sybil na DHT: muitos PeerIds falsos anunciados na chave de um servidor podem impedir quem entra de achar os membros (negação de serviço, sem falsificação). [#3](https://github.com/VictorGerin/anarchord/issues/3) | `runtime/servers.rs` | [Servidores](Servidores-e-Moderacao#criptografia-de-ponta-a-ponta-mls) |
 
 ### Corrigidos recentemente
@@ -63,11 +63,11 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 - **Descoberta econômica:** buscas na DHT com intervalo adaptativo (30 s até 10 min), servidores com membro online buscados raramente, troca de pares entre nós Anarchord.
 
 **Próximos passos sugeridos**
-1. **Chaves privadas protegidas no disco** ([#1](https://github.com/VictorGerin/anarchord/issues/1)): senha com Argon2, ou o chaveiro do sistema.
+1. **Chaves privadas protegidas no disco** ([#45](https://github.com/VictorGerin/anarchord/issues/45)): senha com Argon2, ou o chaveiro do sistema.
 2. **Enxame** ([#5](https://github.com/VictorGerin/anarchord/issues/5), [#6](https://github.com/VictorGerin/anarchord/issues/6)):
    - guardar as ofertas recentes da sala e reenviá-las a quem entra;
    - voltar a compartilhar ao reabrir o app.
-3. **Moderadores administrando o grupo MLS** ([#2](https://github.com/VictorGerin/anarchord/issues/2)): admitir e remover sem o dono online, com os Commits ordenados pela cadeia.
+3. **Moderadores administrando o grupo MLS** ([#42](https://github.com/VictorGerin/anarchord/issues/42)): admitir e remover sem o dono online, com os Commits ordenados pela cadeia.
 4. **Ícone 🔐 na TUI** ([#16](https://github.com/VictorGerin/anarchord/issues/16)): indicar quando o espaço atual está cifrado e a chave já chegou.
 5. **Encoder H.264 por hardware** ([#15](https://github.com/VictorGerin/anarchord/issues/15)): em cada plataforma, com openh264 como fallback.
 6. **Chave raiz do servidor offline** ([#4](https://github.com/VictorGerin/anarchord/issues/4)): ela certifica uma chave de administração do dia a dia (o modelo de certificados já permite).
