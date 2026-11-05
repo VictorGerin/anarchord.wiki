@@ -2,7 +2,7 @@
 
 [← Home](Home) · Código: [`node.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/node.rs), [`protocol/behaviour.rs`](https://github.com/VictorGerin/anarchord/blob/main/crates/p2p-core/src/protocol/behaviour.rs)
 
-Toda a rede é construída sobre o [libp2p](https://libp2p.io/) 0.54, em `P2PNode::with_options(identity, NodeOptions { port, relay_server, lab, mdns })` (o `P2PNode::new(identity, porta)` usa os padrões).
+Toda a rede é construída sobre o [libp2p](https://libp2p.io/) 0.54, em `P2PNode::with_options(identity, NodeOptions { port, relay_server, lab, mdns, capabilities })` (o `P2PNode::new(identity, porta)` usa os padrões).
 
 ## Transportes
 
@@ -44,9 +44,20 @@ O `AppBehaviour` combina 10 protocolos:
 | `dcutr` | Hole punching: promove uma conexão via relay a conexão direta |
 | `relay_client` | Reserva endereços em relays públicos quando atrás de NAT |
 | `relay_server` | Atende como relay (só com `relay_server`). Circuitos de até 1 GB e 1 hora: o padrão do libp2p (128 KB, 2 min) só serve para sinalização, e nossos relays carregam chat, voz e arquivos de quem não consegue hole punching |
-| `files` | Protocolo `/anarchord/files/1` (request-response): manifestos e pedaços de arquivo direto entre dois pares ([Arquivos](Transferencia-de-Arquivos)) |
+| `files` | Protocolos `/anarchord/files/2` e `/anarchord/files/1` (request-response via multistream-select): manifestos e pedaços de arquivo direto entre dois pares ([Arquivos](Transferencia-de-Arquivos)) |
 
-O protocolo do Identify se apresenta como `/p2p-anarchord/1.0.0`.
+O protocolo do Identify se apresenta como `/p2p-anarchord/2.0.0` (ou `/p2p-anarchord/<wire_max>.0.0`), carregando no `agent_version`:
+
+```
+anarchord:<nick>:<pubkey_hex>:v=<wire_min>-<wire_max>;app=<app_version>;caps=<cap1>,<cap2>,...
+```
+
+Exemplo:
+```
+anarchord:Alice:224d73...:v=1-2;app=0.1.0;caps=dm-e2ee,files-v2,h264,jpeg,mailbox-v1,mls,opus,pcm16
+```
+
+Nós legados `v1` (`anarchord:<nick>:<pubkey_hex>` sem sufixo `:v=...`) continuam 100% reconhecidos por `parse_agent_info` e são automaticamente classificados como `v1..=v1`. Nicks contendo `:` continuam funcionando normalmente.
 
 ## Gossipsub
 
@@ -76,12 +87,11 @@ Configuração em `node.rs`:
 | `p2p-anarchord/screens/<stream>` | `ScreenPacket` | Quem assiste aquela stream |
 | `p2p-anarchord/server/<id>/screens` e `.../screens/<stream>` | Anúncio e quadros, cifrados com MLS | Membros / quem assiste |
 | `p2p-anarchord/dm/<hash16>` | `DirectMessage` (`KeyOffer` e `Message` E2EE) | Os dois participantes da conversa 1:1 |
-| `p2p-anarchord/mailbox/v1` | `MailboxMessage` (`StoreRequest`, `StoreAccepted`, `StoreRejected`, `Deliver`, `ReceiptAck`) | Todos os nós (guardiões armazenam envelopes de amigos) |
-| `p2p-anarchord/mail/<hash16>` | `MailboxMessage::Deliver` | Destinatário do envelope offline |
+| `p2p-anarchord/mailbox/v1` | `MailboxMessage` (`Store`, `Deliver`, `Ack`) | Todos os nós (guardiões armazenam envelopes de amigos) |
 
 **Arquivos:**
 - **Na sala:** só passam mensagens pequenas do enxame (`SwarmMessage`): a oferta, o mapa de pedaços de cada par e o pedido "quem tem?". Elas vão no tópico do canal, cifradas com MLS em servidor.
-- **Fora dos tópicos:** manifesto e pedaços vão direto entre dois pares, pelo protocolo `/anarchord/files/1`.
+- **Fora dos tópicos:** manifesto e pedaços vão direto entre dois pares, pelos protocolos `/anarchord/files/2` e `/anarchord/files/1`.
 - **Sem tópico global:** um nó só recebe os bytes de um arquivo que ele pediu.
 
 **Tela:** o tópico de telas só leva anúncios, e os quadros vão num tópico por stream, inscrito só por quem assiste.
@@ -106,9 +116,35 @@ Toda mensagem publicada num tópico vai num envelope binário ([`wire.rs`](https
 | 8 | `DirectMessage` (`KeyOffer` efêmero X25519 + `Message` E2EE ChaCha20-Poly1305) |
 | 9 | `MailboxMessage` (store-and-forward offline via guardiões amigos `Sign-then-Seal`) |
 
-- **O tipo vem no byte:** o receptor não precisa adivinhar. Versão diferente, tipo desconhecido ou corpo ilegível: a mensagem é descartada.
+- **O tipo vem no byte:** o receptor não precisa adivinhar.
 - **[postcard](https://postcard.jamesmunns.com/)** é compacto e determinístico, e tem a especificação do formato publicada. Bytes (áudio, vídeo, assinaturas, dados MLS) viajam como bytes: um quadro de 20 KB ocupa ~20 KB, contra mais de 3x em JSON.
-- **No disco continua JSON** (identidade, servidores, estado MLS, downloads parciais), legível. O helper `b64` escreve bytes como base64 no JSON e como bytes crus no binário.
+- **No disco continua JSON** (identidade, servidores, estado MLS, downloads parciais, mailbox), legível. O helper `b64` escreve bytes como base64 no JSON e como bytes crus no binário.
+
+### Motor de protocolo versionado e negociação de capacidades (`wire.rs`)
+
+O Anarchord implementa um motor de protocolo versionado inspirado no modelo do HTTP (Issues [#51](https://github.com/VictorGerin/anarchord/issues/51) e [#61](https://github.com/VictorGerin/anarchord/issues/61)), garantindo que nós nas versões `N` (`v2`) e `N-1` (`v1`) convivam na mesma malha sem partir salas ou conversas:
+
+1. **Um único modelo interno, adaptadores nas bordas (`WireMessage`):**
+   - O restante do `p2p-core` (`chat`, `dm`, `voice`, `screen`, `servers`, `files`) conhece apenas as estruturas internas atuais.
+   - A conversão entre os bytes de cada versão de envelope (`VERSION_V1 = 1`, `VERSION_V2 = 2`) e o modelo interno fica isolada em `wire.rs` (`encode_versioned`, `decode_versioned`, `WireMessage::encode_body_for_version` / `decode_body_for_version`).
+2. **Negociação por par e por sala (Gossipsub e multistream-select):**
+   - **Protocolos diretos (`request-response`):** anunciam `["/anarchord/files/2", "/anarchord/files/1"]`; o `multistream-select` do libp2p escolhe automaticamente a maior versão suportada pelos dois pares.
+   - **Tópicos Gossipsub (1-para-muitos):** ao publicar num tópico (`publish_gossip` / `publish_content`), o `Runtime` calcula `topic_wire_version(topic)` como a **menor versão máxima negociada** entre os pares compatíveis atualmente inscritos naquele tópico. Se todos os membros da sala falam `v2`, os pacotes saem em `v2`; se entrar um par `v1` (`N-1`), a publicação naquela sala desce automaticamente para `v1` para que todos recebam.
+   - **Capacidades negociadas (`ProtocolCapabilities`):** cada nó anuncia codecs (`opus`, `pcm16`, `h264`, `jpeg`) e recursos (`mls`, `dm-e2ee`, `mailbox-v1`, `files-v2`) no Identify; a interseção (`negotiate_capabilities`) e a seleção da melhor opção comum (`negotiate_audio_codec`, `negotiate_video_codec`) permitem introduzir novos codecs sem quebrar nós antigos.
+3. **Compatibilidade para a frente (Forward Compatibility — `Incoming::Unknown`):**
+   - Se um nó receber um envelope numa versão suportada (`v1` ou `v2`), mas com um discriminador `Kind` desconhecido (por exemplo, um recurso novo enviado por um nó `N+1`), `wire::decode` retorna `Ok(Incoming::Unknown { version, kind, len })` e o `Runtime` ignora o pacote com segurança, sem erro e sem desconectar o par.
+4. **Proteção contra downgrade e aviso único na TUI:**
+   - O nó define `MIN_VERSION = 1` (`N-1`) e `CURRENT_VERSION = 2` (`N`). Versões abaixo de `MIN_VERSION` (como `v0`) ou sem interseção (`negotiate_version == None`) são recusadas.
+   - Quando um par incompatível é identificado no `Identify` ou envia pacotes numa versão não suportada, o `Runtime` emite `CoreEvent::PeerIncompatible` **uma única vez por par na sessão**, exibindo na TUI:
+     `⚠️ <Nick> usa uma versão incompatível (vX; suportado: v1-v2); atualize`
+   - O comando `/peers` lista a faixa de versões anunciada por cada par conectado, a versão negociada (`negociado: v2` / `v1`) e as capacidades ativas.
+
+### Regras de evolução do formato
+
+Para evoluir qualquer mensagem no `p2p-core` sem quebrar a rede:
+- **Novo tipo de mensagem:** adicione uma variante ao enum `Kind` com um novo número `u8`. Nós na versão anterior vão ignorá-la automaticamente via `Incoming::Unknown`.
+- **Mudança na estrutura de um `Kind` existente:** incremente `CURRENT_VERSION`, mantenha `MIN_VERSION = CURRENT_VERSION - 1` e implemente a leitura/escrita do formato `N-1` em `decode_body_for_version` / `encode_body_for_version` daquele tipo, preservando o teste de fixture binária da versão anterior em `wire::tests`.
+- **Assinaturas:** toda verificação de assinatura (`signing_bytes_versioned`) deve ser feita sobre os bytes canônicos da versão em que a mensagem foi assinada, antes ou durante a conversão para o modelo interno.
 
 ### Assinaturas canônicas
 
@@ -122,8 +158,6 @@ Tudo o que é assinado (chat, blocos da cadeia, certificados, ações de modera�
 - **Separação de domínio:** uma assinatura de chat não serve como assinatura de bloco.
 - **Corrige uma ambiguidade antiga:** o chat assinava o texto `"canal:texto:data"`, e dois pares canal/texto diferentes podiam produzir o mesmo texto assinado.
 
-A mudança de formato quebrou a compatibilidade com versões anteriores: nós antigos não se entendem com os novos, e as cadeias de servidor salvas antes ficaram com assinaturas inválidas.
-
 ## Ciclo de vida de uma conexão
 
 ```mermaid
@@ -132,10 +166,10 @@ sequenceDiagram
     participant B as Nó B
     A->>B: dial (TCP ou QUIC)
     A-->B: handshake Noise/TLS (autentica os PeerIds)
-    A-->B: Identify (endereços, protocolos, agent_version)
-    Note over A,B: Se B fala /ipfs/kad, A adiciona B à tabela da DHT<br/>Se B oferece relay HOP, vira candidato a relay
+    A-->B: Identify (endereços, protocolos, agent_version com versões + caps)
+    Note over A,B: A e B negociam a maior versão comum (v2 ou v1)<br/>Se incompatível, emite aviso único na TUI
     A-->B: Gossipsub: troca de inscrições (SUBSCRIBE) e GRAFT
-    Note over A,B: A partir daqui as mensagens dos tópicos em comum fluem
+    Note over A,B: Mensagens fluem na menor versão comum dos inscritos na sala
 ```
 
 Quando várias conexões com o mesmo par existem (ex.: TCP e QUIC, ou duas interfaces de rede), o libp2p mantém todas. O core só considera o par desconectado quando `num_established` chega a 0, e avisa a interface com `NetworkEvent::Connected` na primeira conexão (indicando se é relayada) e de novo quando surge a primeira conexão direta (ex.: depois do hole punching).

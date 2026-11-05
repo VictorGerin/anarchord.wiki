@@ -70,6 +70,7 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 - **Sistema de configuração agnóstico ao SO (`#38`):** `config.json` e comandos `/config` / `/config set` para cotas de armazenamento de guardião, TTLs e políticas de DM.
 - **Firewall Assimétrico de DMs (`#48` para DMs):** políticas separadas para amigos e desconhecidos (taxa por minuto, tamanho máximo, retenção offline), bloqueio progressivo (`1m → 5m → 30m → 24h`), aviso único de cortesia cifrado (`BlockNotice`) e comandos `/firewall` / `/firewall unblock`.
 - **Sniffer de pacotes brutos no laboratório (`sniffer.rs`):** dissecação em tempo real dos pacotes na rede (`packets.jsonl` / `packets.log`), expondo chaves Ed25519/X25519, nonces, ciphertexts, `signing_bytes_hex`, `signature_hex` e `signature_valid` em 15 cenários automatizados do `anarlab`.
+- **Versionamento do Protocolo e Negociação de Capacidades (`#51`, `#61`):** motor de protocolo versionado (`v1..=v2`) com modelo interno único, negociação de versão e capacidades via Identify (`ProtocolCapabilities`), seleção automática da menor versão comum por sala Gossipsub (`N` e `N-1`), suporte a `/anarchord/files/2` e `/1` via multistream-select, `Incoming::Unknown` para compatibilidade futura (Forward Compatibility), proteção contra downgrade e aviso único na TUI para pares incompatíveis (`CoreEvent::PeerIncompatible`).
 
 **Próximos passos sugeridos**
 1. **Chaves privadas protegidas no disco** ([#45](https://github.com/VictorGerin/anarchord/issues/45)): senha com Argon2, ou o chaveiro do sistema.
