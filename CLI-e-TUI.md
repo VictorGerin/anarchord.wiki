@@ -8,7 +8,8 @@
 |---|---|---|
 | `-n`, `--nick <nick>` | `Peer` | Nick exibido (salvo na identidade) |
 | `-p`, `--port <porta>` | `0` | Porta TCP+QUIC. `0` escolhe uma livre nos dois protocolos |
-| `--identity-file <arquivo>` | `identity.json` | Arquivo da [identidade](Identidade). Ao lado dele ficam `<nome>.servers/` (servidores) e `<nome>.history` (histórico da barra de entrada) |
+| `--identity-file <arquivo>` | `identity.json` | Arquivo da [identidade](Identidade). Ao lado dele ficam `<nome>.servers/` (servidores), `<nome>.mailbox.json` (envelopes/ACKs offline) e `<nome>.history` (histórico da barra de entrada) |
+| `--config <arquivo>` | `<identity>.config.json` | Arquivo de configuração do nó (`NodeConfig`: cotas de guardião, TTLs e limites do firewall de DMs) |
 | `--connect <multiaddr>` | — | Conecta direto a um endereço ao iniciar |
 | `--channel <canal>` | `geral` | Canal inicial no Lobby |
 | `--auto-voice <sala>` | — | Entra numa sala de voz do Lobby ao iniciar |
@@ -96,6 +97,10 @@ Qualquer texto que não começa com `/` é mensagem no canal atual. **Comandos n
 | `/share <arquivo>` · `/send <par> <arquivo>` · `/get <id>` · `/reject <id>` · `/files` · `/unshare <id>` | [Arquivos](Transferencia-de-Arquivos#comandos) (`/accept` é sinônimo de `/get`) |
 | `/screen list` · `/screen start [monitor] [qualidade]` · `/screen stop` · `/screen watch <par>` | Tela |
 | `/server ...` | Servidores, moderação e allow-list; lista completa em [Servidores](Servidores-e-Moderacao#comandos) |
+| `/friends` · `/friend add <par> [apelido]` · `/friend remove <par>` | Lista de amigos (`identity.json`), presença online/offline e guardiões offline |
+| `/dm <par> <texto> [--ttl <duração>]` · `/dm open <par>` | Envia mensagem direta 1:1 E2EE ou abre o espaço `@Amigo` na TUI |
+| `/config` · `/config set <chave> <valor>` | Exibe ou altera configurações do nó (`config.json`: cotas de mailbox, TTLs e limites de DM) |
+| `/firewall` · `/firewall unblock <par>` | Mostra políticas/bloqueios do Firewall Assimétrico de DMs ou desbloqueia um par |
 | `/quit` | Encerra o nó (avisa os trackers) |
 
 ## Como a TUI é testável

@@ -25,6 +25,9 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 - ~~Nome de arquivo recebido sem sanitização~~: nome seguro, sem sobrescrever, sempre dentro de `downloads/`.
 - ~~Tela do Lobby num tópico global~~: anúncio a cada 2 s e quadros num tópico por stream, só para quem assiste.
 - ~~Servidor fechado legível por quem está fora~~ e ~~banido continuando a falar na voz e na tela~~: conteúdo de servidor cifrado com MLS, e o banido é removido do grupo.
+- ~~Envelope offline entregue duplicado após reinício quando múltiplos guardiões alternam online/offline~~: `delivered_ids` e `acks` (`ReceiptAck`) persistidos em `mailbox.json`, garantindo deduplicação e reemissão do ACK após reiniciar o nó ([#37](https://github.com/VictorGerin/anarchord/issues/37)).
+- ~~Guardião amigo que fica online depois do envio da DM offline não recebia delegação sem republicação periódica~~: delegação 100% orientada a eventos via `delegated_guardians` em `mailbox.json` — o remetente registra quais amigos já foram solicitados como guardiões para cada envelope e delega uma única vez quando um amigo entra online no tópico `mailbox/v1` ([#37](https://github.com/VictorGerin/anarchord/issues/37)).
+- ~~DMs abertas sem limites ou tratando amigos unilaterais como amigos mútuos~~: Firewall Assimétrico de DMs (`DmFirewall` / `DmPolicyConfig` em `config.json`) separa limites de amigos e desconhecidos, aplica bloqueio progressivo (`1m → 5m → 30m → 24h`) e envia um único aviso de cortesia E2EE ([#36](https://github.com/VictorGerin/anarchord/issues/36), [#48](https://github.com/VictorGerin/anarchord/issues/48)).
 
 ## 🟠 Funcionamento e desempenho
 
@@ -61,6 +64,12 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 - **Formato binário:** envelope com o tipo no byte, postcard e assinaturas canônicas.
 - **Laboratório de testes distribuídos:** contêineres atrás de NATs reais, rede isolada com relay, raiz de DHT e tracker próprios.
 - **Descoberta econômica:** buscas na DHT com intervalo adaptativo (30 s até 10 min), servidores com membro online buscados raramente, troca de pares entre nós Anarchord.
+- **Amigos e presença (`#34`, `#35`):** lista de amigos persistida em `identity.json`, painel `Amigos [online/total]` na TUI, menus de contexto e comandos `/friends`, `/friend add`, `/friend remove`.
+- **Mensagens diretas 1:1 E2EE com Forward Secrecy (`#36`):** criptografia `X25519` + `HKDF-SHA256` + `ChaCha20-Poly1305` com chaves de sessão efêmeras renegociadas por conversa, espaço `@Amigo` na TUI e comandos `/dm` e `/dm open`.
+- **Mailbox Offline via Guardiões Amigos (`#37`):** entrega store-and-forward descentralizada com envelopes `Sign-then-Seal` (assinatura interna Ed25519 + cifra externa para o destinatário + assinatura do envelope), negociação soberana de TTL (`StoreAccepted` / `StoreRejected`), delegação 100% orientada a eventos (`delegated_guardians`) e deduplicação persistente com `ReceiptAck` em `mailbox.json`.
+- **Sistema de configuração agnóstico ao SO (`#38`):** `config.json` e comandos `/config` / `/config set` para cotas de armazenamento de guardião, TTLs e políticas de DM.
+- **Firewall Assimétrico de DMs (`#48` para DMs):** políticas separadas para amigos e desconhecidos (taxa por minuto, tamanho máximo, retenção offline), bloqueio progressivo (`1m → 5m → 30m → 24h`), aviso único de cortesia cifrado (`BlockNotice`) e comandos `/firewall` / `/firewall unblock`.
+- **Sniffer de pacotes brutos no laboratório (`sniffer.rs`):** dissecação em tempo real dos pacotes na rede (`packets.jsonl` / `packets.log`), expondo chaves Ed25519/X25519, nonces, ciphertexts, `signing_bytes_hex`, `signature_hex` e `signature_valid` em 15 cenários automatizados do `anarlab`.
 
 **Próximos passos sugeridos**
 1. **Chaves privadas protegidas no disco** ([#45](https://github.com/VictorGerin/anarchord/issues/45)): senha com Argon2, ou o chaveiro do sistema.

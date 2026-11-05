@@ -75,6 +75,9 @@ Configuração em `node.rs`:
 | `p2p-anarchord/peers/v1` | `PeerList` (troca de pares) | Todos |
 | `p2p-anarchord/screens/<stream>` | `ScreenPacket` | Quem assiste aquela stream |
 | `p2p-anarchord/server/<id>/screens` e `.../screens/<stream>` | Anúncio e quadros, cifrados com MLS | Membros / quem assiste |
+| `p2p-anarchord/dm/<hash16>` | `DirectMessage` (`KeyOffer` e `Message` E2EE) | Os dois participantes da conversa 1:1 |
+| `p2p-anarchord/mailbox/v1` | `MailboxMessage` (`StoreRequest`, `StoreAccepted`, `StoreRejected`, `Deliver`, `ReceiptAck`) | Todos os nós (guardiões armazenam envelopes de amigos) |
+| `p2p-anarchord/mail/<hash16>` | `MailboxMessage::Deliver` | Destinatário do envelope offline |
 
 **Arquivos:**
 - **Na sala:** só passam mensagens pequenas do enxame (`SwarmMessage`): a oferta, o mapa de pedaços de cada par e o pedido "quem tem?". Elas vão no tópico do canal, cifradas com MLS em servidor.
@@ -100,6 +103,8 @@ Toda mensagem publicada num tópico vai num envelope binário ([`wire.rs`](https
 | 5 | `ScreenAnnounce` |
 | 6 | `ServerMessage` (só no tópico de controle de servidor) ([Servidores](Servidores-e-Moderacao)) |
 | 7 | `PeerList` (troca de pares) ([Descoberta](Descoberta-e-NAT#troca-de-pares)) |
+| 8 | `DirectMessage` (`KeyOffer` efêmero X25519 + `Message` E2EE ChaCha20-Poly1305) |
+| 9 | `MailboxMessage` (store-and-forward offline via guardiões amigos `Sign-then-Seal`) |
 
 - **O tipo vem no byte:** o receptor não precisa adivinhar. Versão diferente, tipo desconhecido ou corpo ilegível: a mensagem é descartada.
 - **[postcard](https://postcard.jamesmunns.com/)** é compacto e determinístico, e tem a especificação do formato publicada. Bytes (áudio, vídeo, assinaturas, dados MLS) viajam como bytes: um quadro de 20 KB ocupa ~20 KB, contra mais de 3x em JSON.

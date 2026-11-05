@@ -35,7 +35,8 @@ Defesas como o firewall ([#48](https://github.com/VictorGerin/anarchord/issues/4
 |---|---|---|
 | Conteúdo de servidor (chat, voz, tela) | quem não é membro, inclusive quem repassa | MLS |
 | Conteúdo de canal efêmero/privado | membros do servidor fora do canal ([#46](https://github.com/VictorGerin/anarchord/issues/46)) | MLS por canal |
-| Conteúdo de DM | todos menos os dois ([#36](https://github.com/VictorGerin/anarchord/issues/36)) | chave de sessão efêmera; vazar a identidade depois não revela sessões antigas |
+| Conteúdo de DM | todos menos os dois ([#36](https://github.com/VictorGerin/anarchord/issues/36), [#37](https://github.com/VictorGerin/anarchord/issues/37)) | chave de sessão efêmera (`X25519` + `ChaCha20-Poly1305`) e envelope `Sign-then-Seal` nos guardiões offline; vazar a identidade depois não revela sessões antigas, e guardiões não leem o texto nem falsificam a autoria |
+| Abuso e spam em DMs (amigos unilaterais ou desconhecidos) | remetentes abusivos ou desconhecidos ([#48](https://github.com/VictorGerin/anarchord/issues/48)) | Firewall Assimétrico de DMs (`Friends` vs `Strangers`) com limites independentes, bloqueio progressivo (`1m → 5m → 30m → 24h`) e aviso único de cortesia E2EE |
 | Autoria de mensagens e da configuração | falsificação | assinaturas Ed25519 |
 | Grupo falso com o id público do servidor | atrair membros | Welcome/Commit só do dono registrado na cadeia |
 

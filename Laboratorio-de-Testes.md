@@ -164,6 +164,8 @@ Os eventos chegam no formato padrão do serde: `{"File": {"Completed": {...}}}`.
 | `tracker_bootstrap` | Descoberta **só pelo tracker** do laboratório (sem DHT, sem mDNS) |
 | `dht_root_bootstrap` | Descoberta **só pela DHT** de um nó raiz (sem tracker, sem mDNS) |
 | `peer_exchange` | **Troca de pares**: Bob e Carol, atrás de NATs diferentes, só conhecem Alice (relay público, sem DHT nem tracker). Alice indica o circuito de cada um ao outro, eles conectam e o DCUtR faz o hole punching |
+| `dm_mailbox_and_sniffer` | **DMs 1:1 E2EE, Mailbox Offline e Sniffer**: DM online com chaves efêmeras, DM offline entregue por guardião amigo com deduplicação após reinício e validação criptográfica dos pacotes brutos (`packets.jsonl`) |
+| `dm_asymmetric_firewall` | **Firewall Assimétrico de DMs**: limites distintos para amigos vs desconhecidos, bloqueio progressivo (`1m → 5m → 30m → 24h`), aviso único de cortesia E2EE e `/firewall unblock` |
 
 A bateria completa leva cerca de 10 minutos, mais a compilação.
 
