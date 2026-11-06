@@ -13,9 +13,10 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 | Chaves privadas (identidade e chave do servidor) em texto puro no disco. Quem copia a chave do servidor vira o dono. [#45](https://github.com/VictorGerin/anarchord/issues/45) | `identity.rs`, `community/` | [Identidade](Identidade#arquivo-de-identidade) |
 | Entrar e ser removido do grupo cifrado de um servidor depende do dono online. Até a remoção, o banido é só ignorado (ainda decifra). [#42](https://github.com/VictorGerin/anarchord/issues/42) | `community/e2ee.rs` | [Servidores](Servidores-e-Moderacao#criptografia-de-ponta-a-ponta-mls) |
 | Ataque Sybil na DHT: muitos PeerIds falsos anunciados na chave de um servidor podem impedir quem entra de achar os membros (negação de serviço, sem falsificação). [#3](https://github.com/VictorGerin/anarchord/issues/3) | `runtime/servers.rs` | [Servidores](Servidores-e-Moderacao#criptografia-de-ponta-a-ponta-mls) |
+| Reutilização de chaves Ed25519 para assinatura e cifra de DMs via conversão Montgomery sem separação de chaves e sem rotação. [#69](https://github.com/VictorGerin/anarchord/issues/69) | `identity.rs`, `dm.rs` | [Identidade](Identidade) |
 
 ### Corrigidos recentemente
-- ~~Arquivos num tópico global~~: enxame de arquivos. A sala só recebe ofertas pequenas, e os pedaços vão direto entre dois pares, de quem tem para quem pediu.
+- ~~Arquivos num tópico global~~: enxame de arquivos particionado em tópicos Gossipsub dedicados por arquivo (`anarchord/file/<cid>`) ([#66](https://github.com/VictorGerin/anarchord/issues/66)).
 - ~~Welcome do MLS aceito de qualquer um~~: só do dono registrado na cadeia, conferindo credencial e chave de assinatura. Um grupo falso com o id público do servidor não atrai mais ninguém.
 - ~~Commit falso derrubando o grupo de todos~~: "fora de sincronia" só é considerado vindo do dono.
 - ~~Assinatura de chat ambígua (`"canal:texto:data"`)~~ e ~~assinaturas sobre JSON~~: bytes canônicos (postcard) com prefixo de domínio.
@@ -28,6 +29,12 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 - ~~Envelope offline entregue duplicado após reinício quando múltiplos guardiões alternam online/offline~~: `delivered_ids` e `acks` (`ReceiptAck`) persistidos em `mailbox.json`, garantindo deduplicação e reemissão do ACK após reiniciar o nó ([#37](https://github.com/VictorGerin/anarchord/issues/37)).
 - ~~Guardião amigo que fica online depois do envio da DM offline não recebia delegação sem republicação periódica~~: delegação 100% orientada a eventos via `delegated_guardians` em `mailbox.json` — o remetente registra quais amigos já foram solicitados como guardiões para cada envelope e delega uma única vez quando um amigo entra online no tópico `mailbox/v1` ([#37](https://github.com/VictorGerin/anarchord/issues/37)).
 - ~~DMs abertas sem limites ou tratando amigos unilaterais como amigos mútuos~~: Firewall Assimétrico de DMs (`DmFirewall` / `DmPolicyConfig` em `config.json`) separa limites de amigos e desconhecidos, aplica bloqueio progressivo (`1m → 5m → 30m → 24h`) e envia um único aviso de cortesia E2EE ([#36](https://github.com/VictorGerin/anarchord/issues/36), [#48](https://github.com/VictorGerin/anarchord/issues/48)).
+- ~~Download interrompido falhando ao retomar após reinício do app~~: Retomada resiliente com re-descoberta automática de provedores na DHT ([#68](https://github.com/VictorGerin/anarchord/issues/68)).
+- ~~Arquivo baixado e excluído do disco travando novo download~~: Notificador de sistema de arquivos via `notify` monitora exclusões e libera novo download ([#64](https://github.com/VictorGerin/anarchord/issues/64)).
+- ~~TUI com digitação propensa a erros de CIDs longos~~: Autocomplete em `/get` e popup clicável em `/files` ([#63](https://github.com/VictorGerin/anarchord/issues/63)).
+- ~~Mensagens exibidas fora de ordem cronológica na TUI~~: Ordenação estrita pelo timestamp de envio do autor ([#62](https://github.com/VictorGerin/anarchord/issues/62)).
+- ~~Congelamento do terminal ao fechar p2p-cli~~: Parada assíncrona com cleanup e cancelamento seguro de tasks ([#41](https://github.com/VictorGerin/anarchord/issues/41)).
+- ~~Mensagens longas sem quebra de linha na TUI~~: Word wrapping adaptativo ([#31](https://github.com/VictorGerin/anarchord/issues/31)).
 
 ## 🟠 Funcionamento e desempenho
 
@@ -35,21 +42,22 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 |---|---|
 | Enxame: a oferta só chega a quem está na sala na hora; quem entra depois não vê o arquivo. [#5](https://github.com/VictorGerin/anarchord/issues/5) | [Arquivos](Transferencia-de-Arquivos#limitações) |
 | Enxame: os arquivos param de ser compartilhados ao fechar o app e não voltam ao reabrir (só os downloads pela metade são retomados). [#6](https://github.com/VictorGerin/anarchord/issues/6) | [Arquivos](Transferencia-de-Arquivos#limitações) |
-| Se um nó cai e volta **antes** de a conexão antiga expirar no outro lado, o gossipsub do outro lado não reenvia as inscrições na conexão nova (só faz isso na primeira conexão com um par). Até a conexão antiga expirar, mensagens de sala daquele par não chegam ao que voltou. Limitação do libp2p, encontrada no laboratório. [#7](https://github.com/VictorGerin/anarchord/issues/7) | [Laboratório](Laboratorio-de-Testes#o-que-o-laboratório-já-encontrou) |
-| Troca de pares num tópico global: cada anúncio chega a todos os nós. Serve bem a uma rede pequena; com milhares de nós, o ideal é trocar só com os vizinhos diretos (request-response) ou ter uma DHT própria. [#8](https://github.com/VictorGerin/anarchord/issues/8) | [Descoberta](Descoberta-e-NAT#troca-de-pares) |
+| Download travado em 0% quando o arquivo foi descompartilhado pelo publicador original. [#67](https://github.com/VictorGerin/anarchord/issues/67) | [Arquivos](Transferencia-de-Arquivos#limitações) |
+| Limitação de taxa de banda (rate limiting) para upload e download de arquivos e tráfego geral. [#65](https://github.com/VictorGerin/anarchord/issues/65) | [Arquivos](Transferencia-de-Arquivos) |
+| Se um nó cai e volta **antes** de a conexão antiga expirar no outro lado, o gossipsub do outro lado não reenvia as inscrições na conexão nova. [#7](https://github.com/VictorGerin/anarchord/issues/7) | [Laboratório](Laboratorio-de-Testes#o-que-o-laboratório-já-encontrou) |
+| Troca de pares num tópico global: cada anúncio chega a todos os nós. [#8](https://github.com/VictorGerin/anarchord/issues/8) | [Descoberta](Descoberta-e-NAT#troca-de-pares) |
 | Áudio: o formato do dispositivo pode não ser mono 48 kHz; sem mixagem entre falantes; fila de reprodução O(n). [#14](https://github.com/VictorGerin/anarchord/issues/14) | [Voz](Voz#limitações-conhecidas) |
 | Encoder por software limita 1080p a ~19 FPS e conteúdo pesado a ~10–15 FPS. [#15](https://github.com/VictorGerin/anarchord/issues/15) | [Benchmarks](Benchmarks) |
-| Hole punching validado no laboratório (NAT cone, via QUIC), mas ainda não entre duas redes domésticas reais. Por TCP não acontece (sem reuso de porta). [#10](https://github.com/VictorGerin/anarchord/issues/10) | [NAT](Descoberta-e-NAT#nat-autonat-relay-e-hole-punching) |
 | Servidores: a cadeia de um servidor só chega se algum membro estiver online; a DHT acha membros, mas não guarda a cadeia. [#11](https://github.com/VictorGerin/anarchord/issues/11) | [Servidores](Servidores-e-Moderacao#rede) |
-| Servidores: todos os membros que veem alguém entrar no tópico reenviam a cadeia (limitado a 1 vez a cada 2 s por servidor). Com muitos membros, isso gera tráfego repetido. [#12](https://github.com/VictorGerin/anarchord/issues/12) | [Servidores](Servidores-e-Moderacao#rede) |
-| Servidores: se o dono ficar fora a janela de renovação inteira, todos os certificados expiram. É seguro, mas tira os moderadores. [#13](https://github.com/VictorGerin/anarchord/issues/13) | [Servidores](Servidores-e-Moderacao#certificados-de-moderador) |
+| Servidores: todos os membros que veem alguém entrar no tópico reenviam a cadeia. [#12](https://github.com/VictorGerin/anarchord/issues/12) | [Servidores](Servidores-e-Moderacao#rede) |
+| Servidores: se o dono ficar fora a janela de renovação inteira, todos os certificados expiram. [#13](https://github.com/VictorGerin/anarchord/issues/13) | [Servidores](Servidores-e-Moderacao#certificados-de-moderador) |
 
 ## 🟡 Estrutura e manutenção
 
 | Problema | Página |
 |---|---|
 | O loop do core não é `Send` (fluxos de áudio do sistema): roda na tarefa principal da interface ou numa `LocalSet`. [#17](https://github.com/VictorGerin/anarchord/issues/17) | [Arquitetura](Arquitetura#a-api-do-core) |
-| O laboratório roda localmente; ainda não há CI. A imagem e os scripts já permitem rodar num runner com Docker. [#18](https://github.com/VictorGerin/anarchord/issues/18) | [Laboratório](Laboratorio-de-Testes) |
+| O laboratório roda localmente; ainda não há CI. [#18](https://github.com/VictorGerin/anarchord/issues/18) | [Laboratório](Laboratorio-de-Testes) |
 
 ## Roadmap
 
@@ -66,54 +74,54 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 - **Descoberta econômica:** buscas na DHT com intervalo adaptativo (30 s até 10 min), servidores com membro online buscados raramente, troca de pares entre nós Anarchord.
 - **Amigos e presença (`#34`, `#35`):** lista de amigos persistida em `identity.json`, painel `Amigos [online/total]` na TUI, menus de contexto e comandos `/friends`, `/friend add`, `/friend remove`.
 - **Mensagens diretas 1:1 E2EE com Forward Secrecy (`#36`):** criptografia `X25519` + `HKDF-SHA256` + `ChaCha20-Poly1305` com chaves de sessão efêmeras renegociadas por conversa, espaço `@Amigo` na TUI e comandos `/dm` e `/dm open`.
-- **Mailbox Offline via Guardiões Amigos (`#37`):** entrega store-and-forward descentralizada com envelopes `Sign-then-Seal` (assinatura interna Ed25519 + cifra externa para o destinatário + assinatura do envelope), negociação soberana de TTL (`StoreAccepted` / `StoreRejected`), delegação 100% orientada a eventos (`delegated_guardians`) e deduplicação persistente com `ReceiptAck` em `mailbox.json`.
-- **Sistema de configuração agnóstico ao SO (`#38`):** `config.json` e comandos `/config` / `/config set` para cotas de armazenamento de guardião, TTLs e políticas de DM.
-- **Firewall Assimétrico de DMs (`#48` para DMs):** políticas separadas para amigos e desconhecidos (taxa por minuto, tamanho máximo, retenção offline), bloqueio progressivo (`1m → 5m → 30m → 24h`), aviso único de cortesia cifrado (`BlockNotice`) e comandos `/firewall` / `/firewall unblock`.
-- **Sniffer de pacotes brutos no laboratório (`sniffer.rs`):** dissecação em tempo real dos pacotes na rede (`packets.jsonl` / `packets.log`), expondo chaves Ed25519/X25519, nonces, ciphertexts, `signing_bytes_hex`, `signature_hex` e `signature_valid` em 15 cenários automatizados do `anarlab`.
-- **Versionamento do Protocolo e Negociação de Capacidades (`#51`, `#61`):** motor de protocolo versionado (`v1..=v2`) com modelo interno único, negociação de versão e capacidades via Identify (`ProtocolCapabilities`), seleção automática da menor versão comum por sala Gossipsub (`N` e `N-1`), suporte a `/anarchord/files/2` e `/1` via multistream-select, `Incoming::Unknown` para compatibilidade futura (Forward Compatibility), proteção contra downgrade e aviso único na TUI para pares incompatíveis (`CoreEvent::PeerIncompatible`).
+- **Mailbox Offline via Guardiões Amigos (`#37`):** entrega store-and-forward descentralizada com envelopes `Sign-then-Seal`, delegação orientada a eventos e deduplicação persistente com `ReceiptAck` em `mailbox.json`.
+- **Sistema de configuração agnóstico ao SO (`#38`):** `config.json` e comandos `/config` / `/config set`.
+- **Firewall Assimétrico de DMs (`#48` para DMs):** políticas separadas para amigos e desconhecidos, bloqueio progressivo e aviso cortesia.
+- **Sniffer de pacotes brutos (`sniffer.rs`):** dissecação em tempo real dos pacotes na rede no laboratório.
+- **Versionamento do Protocolo e Negociação de Capacidades (`#51`, `#61`):** motor de protocolo versionado (`v1..=v2`) com modelo interno único, Identify (`ProtocolCapabilities`) e compatibilidade futura.
+- **Particionamento de Enxame e Resiliência de Downloads (`#66`, `#68`, `#64`, `#63`, `#62`):** tópicos dedicados `anarchord/file/<cid>`, retomada resiliente de downloads interrompidos, detecção via `notify`, autocomplete e ordenação cronológica na TUI.
 
-**Próximos passos sugeridos**
-1. **Chaves privadas protegidas no disco** ([#45](https://github.com/VictorGerin/anarchord/issues/45)): senha com Argon2, ou o chaveiro do sistema.
-2. **Enxame** ([#5](https://github.com/VictorGerin/anarchord/issues/5), [#6](https://github.com/VictorGerin/anarchord/issues/6)):
-   - guardar as ofertas recentes da sala e reenviá-las a quem entra;
-   - voltar a compartilhar ao reabrir o app.
-3. **Moderadores administrando o grupo MLS** ([#42](https://github.com/VictorGerin/anarchord/issues/42)): admitir e remover sem o dono online, com os Commits ordenados pela cadeia.
-4. **Ícone 🔐 na TUI** ([#16](https://github.com/VictorGerin/anarchord/issues/16)): indicar quando o espaço atual está cifrado e a chave já chegou.
-5. **Encoder H.264 por hardware** ([#15](https://github.com/VictorGerin/anarchord/issues/15)): em cada plataforma, com openh264 como fallback.
-6. **Chave raiz do servidor offline** ([#4](https://github.com/VictorGerin/anarchord/issues/4)): ela certifica uma chave de administração do dia a dia (o modelo de certificados já permite).
-7. **Laboratório no CI** ([#18](https://github.com/VictorGerin/anarchord/issues/18)): GitHub Actions.
-8. **DHT própria do Anarchord** ([#9](https://github.com/VictorGerin/anarchord/issues/9)): Kademlia com nome de protocolo próprio, só com nós Anarchord. Bem menos conexões que a Amino; exige nós raiz da comunidade enquanto a rede for pequena.
-9. **Versionamento pelo Git** ([#19](https://github.com/VictorGerin/anarchord/issues/19)):
-   - **Tags SemVer** (`v0.2.0`) como fonte da verdade; a versão de cada build sai de `git describe --tags --dirty` (ex.: `v0.2.0-5-g719bfa0-dirty`). Primeira tag: `v0.1.0`.
-   - **`build.rs` no core** expõe `anarchord::VERSION`, com a versão do `Cargo.toml` como reserva quando não houver Git (ex.: tarball).
-   - **Onde aparece:** `--version` no CLI e no agente, aba Sistema da TUI, evento `Started` (o `events.log` do laboratório registra qual versão rodou).
-   - **`release.py X.Y.Z`:** atualiza os três `Cargo.toml`, faz o commit e cria a tag.
-   - **Depois:** versão no `agent_version` do Identify (avisar "este par usa uma versão mais nova", sem deixar de entender nós antigos) e GitHub Action que compila e publica os binários a cada tag `v*`.
-   - **Versão do app ≠ versão do protocolo:** o protocolo (`wire::VERSION`, `/anarchord/files/1`, `peers/v1`) só muda quando quebra a compatibilidade na rede, e continua sendo decisão manual no código.
-10. **Novos cenários do [laboratório](Laboratorio-de-Testes)** (ordem sugerida: relay cai no meio → cone × simétrico → reconexão rápida e oferta para quem entra depois → muitos nós):
-   - **Limitações conhecidas** [#20](https://github.com/VictorGerin/anarchord/issues/20) (o cenário documenta o comportamento atual e acusa quando mudar):
-     - *Reconexão rápida:* o nó cai e volta antes de o outro lado perceber; medir quanto tempo as mensagens de sala ficam sem chegar. Base para corrigir (ex.: reinscrever no tópico ao ver par novo).
-     - *Oferta para quem entra depois:* Bob entra na sala depois do `/share` da Alice. Falha até o reenvio de ofertas existir.
-     - *Servidor sem o dono:* membros online, dono fora, alguém novo entra com convite. Mostra até onde o servidor funciona sem o dono (o MLS deve travar a entrada).
-   - **Falhas de infraestrutura:** [#21](https://github.com/VictorGerin/anarchord/issues/21)
-     - *Relay cai no meio* de uma transferência atrás de NAT simétrico; volta (ou um segundo relay assume) e o arquivo termina.
-     - *Redundância:* dois relays e dois nós raiz, um deles fora desde o início.
-     - *NAT muda de IP/porta* no meio da sessão (roteador reinicia, celular troca de rede).
-     - *Partição:* LANs separadas por um tempo e reunidas; chat e enxame devem voltar sozinhos.
-   - **Combinações de NAT:** [#22](https://github.com/VictorGerin/anarchord/issues/22)
-     - *Cone × simétrico:* hole punching ou relay, os dois resultados são aceitos.
-     - *NAT duplo (CGNAT):* LAN atrás de dois roteadores (exige um nível a mais de rede no lab).
-     - *Mesma LAN atrás do mesmo NAT:* conexão direta pela LAN, sem relay (hairpin).
-   - **Escala e carga:** [#23](https://github.com/VictorGerin/anarchord/issues/23)
-     - *Muitos nós:* 15–20 agentes em 4–5 LANs no mesmo chat e baixando o mesmo arquivo. Mede propagação do gossipsub, reenvio repetido da cadeia do servidor e se o publicador manda bem menos que N cópias.
-     - *Arquivo grande* (~500 MB–1 GB) pelo relay: limites do circuito e uso de memória.
-     - *Voz com 4 falando ao mesmo tempo*, com perda.
-   - **Adversários** [#24](https://github.com/VictorGerin/anarchord/issues/24) (exigem um modo de teste no agente com comandos de mau comportamento, atrás de uma feature de compilação):
-     - *Semeador malicioso:* pedaços corrompidos; confere as 3 faltas e o desvio para outros pares.
-     - *Banido tentando voltar:* mesmo nick, identidade nova sem convite, convite antigo.
-     - *Sybil na DHT:* muitos PeerIds falsos na chave do servidor; quem entra ainda acha os membros reais?
+---
 
-**Fase 5 (planejada)**
-- GUI desktop com Tauri usando o core. [#25](https://github.com/VictorGerin/anarchord/issues/25)
-- Histórico de mensagens offline (SQLite ou CRDT). [#26](https://github.com/VictorGerin/anarchord/issues/26)
-- Apps mobile (a captura de tela já tem o caminho `external` para Android/iOS). [#27](https://github.com/VictorGerin/anarchord/issues/27)
+### Marcos Planejados (Milestones)
+
+#### **v0.2 Core, Amizades e Arquivos** ⏳ *(Marco Atual)*
+*Foco: Estabilidade das comunicações 1:1, separação e rotação de chaves, pedidos de amizade mútuos e robustez do enxame de arquivos.*
+- [x] Motor de protocolo versionado com negociação de versões e capacidades ([#51](https://github.com/VictorGerin/anarchord/issues/51), [#61](https://github.com/VictorGerin/anarchord/issues/61))
+- [x] Isolamento de tráfego de arquivos em tópicos Gossipsub dedicados ([#66](https://github.com/VictorGerin/anarchord/issues/66))
+- [x] Retomada de download interrompido após reinício do nó ([#68](https://github.com/VictorGerin/anarchord/issues/68))
+- [x] Re-download de arquivos deletados com detecção de SO via notify ([#64](https://github.com/VictorGerin/anarchord/issues/64))
+- [ ] Separação de chaves de identidade (assinatura Ed25519) e criptografia (X25519) com suporte a rotação ([#69](https://github.com/VictorGerin/anarchord/issues/69))
+- [ ] Protocolo de pedido mútuo de amizade (*Friend Request*) com estados e guardiões offline ([#70](https://github.com/VictorGerin/anarchord/issues/70))
+- [ ] Tratar falha de download quando o arquivo foi descompartilhado (evitar 0% travado) ([#67](https://github.com/VictorGerin/anarchord/issues/67))
+- [ ] Configuração de limitação de taxa de banda (*rate limiting*) para upload/download ([#65](https://github.com/VictorGerin/anarchord/issues/65))
+- [ ] Ícone 🔐 na TUI para indicar espaço cifrado ([#16](https://github.com/VictorGerin/anarchord/issues/16))
+- [ ] Limpeza de ruído de logs de Hole Punching na aba Sistema ([#40](https://github.com/VictorGerin/anarchord/issues/40)) e correções no visualizador de tela ([#28](https://github.com/VictorGerin/anarchord/issues/28), [#29](https://github.com/VictorGerin/anarchord/issues/29))
+
+#### **v0.3 Servidores e Moderação**
+*Foco: Autonomia do MLS sem dependência do dono online, convites soberanos e consolidação de cadeia.*
+- [ ] Moderadores certificados podem admitir e remover membros do grupo MLS ([#42](https://github.com/VictorGerin/anarchord/issues/42))
+- [ ] Convite assinado pelo dono ou moderador, com validade e destinatário ([#43](https://github.com/VictorGerin/anarchord/issues/43), [#44](https://github.com/VictorGerin/anarchord/issues/44), [#50](https://github.com/VictorGerin/anarchord/issues/50))
+- [ ] Endurecer a criptografia dos servidores: chaves em disco protegidas com chaveiro do SO/Argon2 ([#45](https://github.com/VictorGerin/anarchord/issues/45))
+- [ ] Consolidação (compactação) da cadeia do servidor ([#52](https://github.com/VictorGerin/anarchord/issues/52))
+- [ ] Escala do MLS e do tópico de controle ([#53](https://github.com/VictorGerin/anarchord/issues/53), [#58](https://github.com/VictorGerin/anarchord/issues/58))
+- [ ] Descoberta de servidores via diretório aberto e tags ([#60](https://github.com/VictorGerin/anarchord/issues/60))
+- [ ] Revisão de vazamento de metadados em tópicos e DHT ([#47](https://github.com/VictorGerin/anarchord/issues/47))
+
+#### **v0.4 Histórico de Canais e Presença**
+*Foco: Experiência contínua de salas públicas e privadas e eficiência de rede.*
+- [x] Mensagens Diretas Privadas (DM 1:1) com chave efêmera ([#36](https://github.com/VictorGerin/anarchord/issues/36))
+- [x] Mensagens Offline via Guardiões Amigos ([#37](https://github.com/VictorGerin/anarchord/issues/37), [#38](https://github.com/VictorGerin/anarchord/issues/38))
+- [ ] Sincronização cooperativa de histórico de canais de servidor para membros offline ([#39](https://github.com/VictorGerin/anarchord/issues/39), [#26](https://github.com/VictorGerin/anarchord/issues/26))
+- [ ] Criptografia por canal: grupo MLS efêmero com líder eleito ([#46](https://github.com/VictorGerin/anarchord/issues/46))
+- [ ] Presença na sala por entrada e saída sem polling ([#55](https://github.com/VictorGerin/anarchord/issues/55))
+- [ ] Validar inscrições de tópicos apenas para salas ativas ([#56](https://github.com/VictorGerin/anarchord/issues/56))
+
+#### **v0.5 Distribuição, Release e Clientes**
+*Foco: Automação de CI/CD, binários verificáveis, empacotamento desktop moderno e clientes mobile.*
+- [ ] Assinatura e verificação de autenticidade dos binários / Auto-Update ([#49](https://github.com/VictorGerin/anarchord/issues/49))
+- [ ] Automação de versionamento SemVer pelo Git (`release.py`, `build.rs`) ([#19](https://github.com/VictorGerin/anarchord/issues/19))
+- [ ] Laboratório de testes rodando no CI (GitHub Actions) ([#18](https://github.com/VictorGerin/anarchord/issues/18)) e métricas de desempenho ([#57](https://github.com/VictorGerin/anarchord/issues/57))
+- [ ] Protocolo de mídia com repassadores voluntários para grandes salas de voz/tela ([#54](https://github.com/VictorGerin/anarchord/issues/54))
+- [ ] Nós leves para consumo reduzido de banda e bateria ([#59](https://github.com/VictorGerin/anarchord/issues/59)) e aplicativos mobile ([#27](https://github.com/VictorGerin/anarchord/issues/27))
+- [ ] Interface Gráfica desktop moderna com **Tauri** ([#25](https://github.com/VictorGerin/anarchord/issues/25))
