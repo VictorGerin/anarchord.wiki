@@ -93,6 +93,7 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 - [x] Re-download de arquivos deletados com detecção de SO via notify ([#64](https://github.com/VictorGerin/anarchord/issues/64))
 - [ ] Separação de chaves de identidade (assinatura Ed25519) e criptografia (X25519) com suporte a rotação ([#69](https://github.com/VictorGerin/anarchord/issues/69))
 - [ ] Protocolo de pedido mútuo de amizade (*Friend Request*) com estados e guardiões offline ([#70](https://github.com/VictorGerin/anarchord/issues/70))
+- [ ] Otimização da Mailbox (Base64 para campos binários) e expurgo de mensagens entregues/antigas ([#71](https://github.com/VictorGerin/anarchord/issues/71))
 - [ ] Tratar falha de download quando o arquivo foi descompartilhado (evitar 0% travado) ([#67](https://github.com/VictorGerin/anarchord/issues/67))
 - [ ] Configuração de limitação de taxa de banda (*rate limiting*) para upload/download ([#65](https://github.com/VictorGerin/anarchord/issues/65))
 - [ ] Ícone 🔐 na TUI para indicar espaço cifrado ([#16](https://github.com/VictorGerin/anarchord/issues/16))
