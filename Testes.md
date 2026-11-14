@@ -11,6 +11,8 @@ cargo test --workspace --lib --bins --test two_nodes --test runtime
 # Suíte de integração do runtime (recomendado limitar concorrência em debug; timeout configurável via ANARCHORD_TEST_TIMEOUT_SECS, padrão 40s)
 cargo test -p p2p-core --test runtime -- --test-threads=2
 
+# CI (GitHub Actions): .github/workflows/ci.yml (check, test, clippy em ubuntu-latest) e .github/workflows/lab.yml (Anarchlab Docker + artefatos em lab/results/)
+
 # Laboratório distribuído: nós em contêineres atrás de NATs reais (Docker)
 python lab/run.py
 
