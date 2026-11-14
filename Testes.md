@@ -8,6 +8,9 @@
 # Suíte principal: unitários, integração com nós reais e os dois cores conversando
 cargo test --workspace --lib --bins --test two_nodes --test runtime
 
+# Suíte de integração do runtime (recomendado limitar concorrência em debug; timeout configurável via ANARCHORD_TEST_TIMEOUT_SECS, padrão 40s)
+cargo test -p p2p-core --test runtime -- --test-threads=2
+
 # Laboratório distribuído: nós em contêineres atrás de NATs reais (Docker)
 python lab/run.py
 
