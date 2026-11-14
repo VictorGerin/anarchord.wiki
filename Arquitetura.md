@@ -67,7 +67,7 @@ task.run().await;                                    // o loop do nó
 | `identity.rs` | Par de chaves Ed25519, perfil, lista de amigos e persistência ([Identidade](Identidade)) |
 | `node.rs` | Monta o `Swarm` do libp2p: porta compartilhada TCP/QUIC, Identify estendido com versões/capacidades, DHT, relay opcional, modo laboratório ([Rede](Rede)) |
 | `dm.rs` | Mensagens Diretas 1:1 E2EE com Forward Secrecy (X25519 efêmero + ChaCha20-Poly1305), Mailbox Offline Store-and-Forward via Guardiões Amigos (`Sign-then-Seal`) e Firewall Assimétrico de DMs |
-| `config.rs` | Configuração persistente agnóstica ao SO (`config.json`): cotas da Mailbox, limites do Firewall de DMs e rede |
+| `config.rs` | Configuração persistente agnóstica ao SO (`config.json`): cotas da Mailbox, limites do Firewall de DMs, `BandwidthConfig` (*token bucket* no enxame de arquivos e limitador global de transporte `BandwidthTransport`/`BandwidthMuxer`/`BandwidthSubstream` sem isenções de protocolo) e rede |
 | `sniffer.rs` | Dissecador criptográfico bruto de pacotes (`packets.jsonl` / `packets.log`) para auditoria no `anarlab` |
 | `protocol/behaviour.rs` | `AppBehaviour`: a composição de behaviours do libp2p |
 | `bootstrap.rs` · `tracker.rs` | Bootstraps do IPFS e trackers públicos embutidos; cliente de tracker UDP ([Descoberta](Descoberta-e-NAT)) |

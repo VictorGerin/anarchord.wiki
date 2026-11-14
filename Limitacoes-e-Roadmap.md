@@ -97,7 +97,7 @@ Lista honesta do que ainda não funciona bem, agrupada por gravidade. Cada item 
 - [ ] Otimização da Mailbox (Base64 para campos binários) e expurgo de mensagens entregues/antigas ([#71](https://github.com/VictorGerin/anarchord/issues/71))
 - [ ] Proteção de metadados da Mailbox: mover campo `topic` da casca pública para o payload cifrado ([#72](https://github.com/VictorGerin/anarchord/issues/72))
 - [ ] Tratar falha de download quando o arquivo foi descompartilhado (evitar 0% travado) ([#67](https://github.com/VictorGerin/anarchord/issues/67))
-- [ ] Configuração de limitação de taxa de banda (*rate limiting*) para upload/download ([#65](https://github.com/VictorGerin/anarchord/issues/65))
+- [x] Configuração de limitação de taxa de banda (*rate limiting*) para upload/download ([#65](https://github.com/VictorGerin/anarchord/issues/65))
 - [ ] Ícone 🔐 na TUI para indicar espaço cifrado ([#16](https://github.com/VictorGerin/anarchord/issues/16))
 - [ ] Limpeza de ruído de logs de Hole Punching na aba Sistema ([#40](https://github.com/VictorGerin/anarchord/issues/40)) e correções no visualizador de tela ([#28](https://github.com/VictorGerin/anarchord/issues/28), [#29](https://github.com/VictorGerin/anarchord/issues/29))
 

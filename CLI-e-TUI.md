@@ -99,7 +99,7 @@ Qualquer texto que não começa com `/` é mensagem no canal atual. **Comandos n
 | `/server ...` | Servidores, moderação e allow-list; lista completa em [Servidores](Servidores-e-Moderacao#comandos) |
 | `/friends` · `/friend add <par> [apelido]` · `/friend remove <par>` | Lista de amigos (`identity.json`), presença online/offline e guardiões offline |
 | `/dm <par> <texto> [--ttl <duração>]` · `/dm open <par>` | Envia mensagem direta 1:1 E2EE ou abre o espaço `@Amigo` na TUI |
-| `/config` · `/config set <chave> <valor>` | Exibe ou altera configurações do nó (`config.json`: cotas de mailbox, TTLs e limites de DM) |
+| `/config` · `/config set <chave> <valor>` | Exibe ou altera configurações do nó (`config.json`: cotas de mailbox, TTLs, limites de DM e banda: `max_download_rate`, `max_upload_rate`, `max_global_rate` em KB/s, `0`/`ilimite` para ilimitado; também nos 3 itens individuais do menu Config da TUI) |
 | `/firewall` · `/firewall unblock <par>` | Mostra políticas/bloqueios do Firewall Assimétrico de DMs ou desbloqueia um par |
 | `/quit` | Encerra o nó (avisa os trackers) |
 
